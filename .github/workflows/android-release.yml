@@ -96,6 +96,14 @@ jobs:
           java-version: "21"
           cache: gradle
 
+      - name: Cache Robolectric runtime artifacts
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            robolectric-${{ runner.os }}-
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
@@ -136,7 +144,40 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew testDebugUnitTest assembleRelease --no-daemon
+        run: |
+          set -o pipefail
+          GRADLE_ARGS=(
+            testDebugUnitTest
+            assembleRelease
+            --no-daemon
+            --max-workers=2
+            -Dorg.gradle.internal.repository.max.tentatives=5
+            -Dorg.gradle.internal.repository.initial.backoff=2000
+            -Dorg.gradle.internal.http.connectionTimeout=60000
+            -Dorg.gradle.internal.http.socketTimeout=60000
+          )
+          MAX_ATTEMPTS=3
+          BACKOFF_SECONDS=30
+          LOG_FILE="${RUNNER_TEMP}/gradle-release.log"
+
+          for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
+            echo "Gradle attempt ${attempt}/${MAX_ATTEMPTS}..."
+            if ./gradlew "${GRADLE_ARGS[@]}" 2>&1 | tee "$LOG_FILE"; then
+              echo "Gradle build and unit tests succeeded on attempt ${attempt}."
+              rm -f "$LOG_FILE"
+              exit 0
+            fi
+
+            if [ "$attempt" -lt "$MAX_ATTEMPTS" ] && grep -Eq "MavenArtifactFetcher|429|Too Many Requests|HTTP [5][0-9]{2}|Read timed out|Connection reset|Could not (GET|HEAD)" "$LOG_FILE"; then
+              echo "Transient dependency/network error detected. Waiting ${BACKOFF_SECONDS}s before retry..."
+              sleep "$BACKOFF_SECONDS"
+              BACKOFF_SECONDS=$((BACKOFF_SECONDS * 2))
+            else
+              echo "Gradle failed with a non-transient error or exhausted retries." >&2
+              rm -f "$LOG_FILE"
+              exit 1
+            fi
+          done
 
       - name: Verify release APK signature
         run: |

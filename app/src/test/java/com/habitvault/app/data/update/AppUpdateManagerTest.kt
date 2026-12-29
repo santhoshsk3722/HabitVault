@@ -14,8 +14,8 @@ import com.habitvault.app.domain.update.SemanticVersion
 import com.habitvault.app.domain.update.UpdateConstants
 import com.habitvault.app.domain.update.UpdateStatus
 import com.habitvault.app.domain.update.VerificationIntegrityMode
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -28,6 +28,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 private class FakeReleaseApiClient(
@@ -206,16 +208,20 @@ class AppUpdateManagerTest {
     @Test
     fun preventsDuplicateSimultaneousChecksAndRespectsDismissalUntilManualOrNewTag() = runTest {
         val release26 = sampleRelease("v0.26", 26)
+        val enteredFirstCheck = CountDownLatch(1)
+        val releaseFirstCheck = CountDownLatch(1)
         client.checkHandler = {
-            Thread.sleep(60L)
+            enteredFirstCheck.countDown()
+            releaseFirstCheck.await(5, TimeUnit.SECONDS)
             ReleaseCheckResult.UpdateAvailable(release26)
         }
         val manager = createManager()
 
-        val results = listOf(
-            async { manager.checkForUpdates(isManual = false, showNotification = true) },
-            async { manager.checkForUpdates(isManual = false, showNotification = true) }
-        ).awaitAll()
+        val firstCheck = async(Dispatchers.IO) { manager.checkForUpdates(isManual = false, showNotification = true) }
+        assertTrue(enteredFirstCheck.await(5, TimeUnit.SECONDS))
+        val secondCheck = manager.checkForUpdates(isManual = false, showNotification = true)
+        releaseFirstCheck.countDown()
+        val results = listOf(firstCheck.await(), secondCheck)
         assertEquals(1, results.count { it is ReleaseCheckResult.UpdateAvailable })
         assertEquals(1, notificationsShown)
 

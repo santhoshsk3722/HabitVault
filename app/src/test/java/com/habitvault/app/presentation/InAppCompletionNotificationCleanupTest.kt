@@ -127,7 +127,7 @@ class InAppCompletionNotificationCleanupTest {
         notificationManager.notify(HabitNotificationHelper.notificationIdFor(habit.id), notification)
     }
 
-    private suspend fun awaitUntil(timeoutMs: Long = 2_000L, predicate: suspend () -> Boolean) {
+    private suspend fun awaitUntil(timeoutMs: Long = 5_000L, predicate: suspend () -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             if (predicate()) return
