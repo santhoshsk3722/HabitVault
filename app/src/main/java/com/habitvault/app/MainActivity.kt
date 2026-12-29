@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
 import com.habitvault.app.core.di.AppContainer
 import com.habitvault.app.data.reminder.AndroidHabitReminderScheduler
+import com.habitvault.app.data.update.ApkInstallerHelper
 import com.habitvault.app.presentation.navigation.HabitVaultNavHost
 import com.habitvault.app.presentation.theme.HabitVaultTheme
 import kotlinx.coroutines.Dispatchers
@@ -44,5 +45,12 @@ class MainActivity : ComponentActivity() {
             }
         }
         lastExactAlarmAllowed = exactAllowedNow
+
+        appContainer.appUpdateManager.onReturnedFromInstallPermissionSettings(
+            ApkInstallerHelper.canRequestPackageInstalls(this)
+        )
+        lifecycleScope.launch(Dispatchers.IO) {
+            appContainer.appUpdateManager.checkIfDue()
+        }
     }
 }

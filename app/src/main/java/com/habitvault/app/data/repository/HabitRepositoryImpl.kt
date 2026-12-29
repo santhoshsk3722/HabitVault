@@ -21,7 +21,8 @@ import java.time.LocalDate
 
 class HabitRepositoryImpl(
     private val database: HabitVaultDatabase,
-    private val nowEpochMillis: () -> Long = { System.currentTimeMillis() }
+    private val nowEpochMillis: () -> Long = { System.currentTimeMillis() },
+    private val onDataChanged: () -> Unit = {}
 ) : HabitRepository {
 
     private val habitDao = database.habitDao()
@@ -90,7 +91,9 @@ class HabitRepositoryImpl(
             reminderMinutesOfDay = draft.reminderTime?.let { it.hour * 60 + it.minute },
             startDateEpochDay = draft.startDate.toEpochDay()
         )
-        return habitDao.insert(entity)
+        val id = habitDao.insert(entity)
+        onDataChanged()
+        return id
     }
 
     override suspend fun updateHabit(habitId: Long, draft: HabitDraft) {
@@ -121,14 +124,17 @@ class HabitRepositoryImpl(
             startDateEpochDay = draft.startDate.toEpochDay()
         )
         habitDao.update(updated)
+        onDataChanged()
     }
 
     override suspend fun setHabitArchived(habitId: Long, archived: Boolean) {
         habitDao.setArchived(habitId, archived)
+        onDataChanged()
     }
 
     override suspend fun deleteHabit(habitId: Long) {
         habitDao.deleteById(habitId)
+        onDataChanged()
     }
 
     override suspend fun createCategory(draft: HabitCategoryDraft): Long =
@@ -153,6 +159,7 @@ class HabitRepositoryImpl(
                 colorKey = draft.color.key
             )
         )
+        onDataChanged()
     }
 
     override suspend fun reorderCategories(orderedCategoryIds: List<Long>) {
@@ -204,7 +211,7 @@ class HabitRepositoryImpl(
         completed: Boolean
     ): Boolean {
         val epochDay = date.toEpochDay()
-        return if (completed) {
+        val changed = if (completed) {
             val insertedRowId = completionLogDao.insertIgnoreDuplicate(
                 HabitCompletionLogEntity(
                     habitId = habitId,
@@ -216,10 +223,14 @@ class HabitRepositoryImpl(
         } else {
             completionLogDao.deleteForHabitAndDate(habitId, epochDay) > 0
         }
+        if (changed) {
+            onDataChanged()
+        }
+        return changed
     }
 
-    override suspend fun toggleHabitCompletion(habitId: Long, date: LocalDate): Boolean =
-        database.withTransaction {
+    override suspend fun toggleHabitCompletion(habitId: Long, date: LocalDate): Boolean {
+        val newCompletedState = database.withTransaction {
             val epochDay = date.toEpochDay()
             if (completionLogDao.exists(habitId, epochDay)) {
                 completionLogDao.deleteForHabitAndDate(habitId, epochDay)
@@ -235,4 +246,7 @@ class HabitRepositoryImpl(
                 true
             }
         }
+        onDataChanged()
+        return newCompletedState
+    }
 }

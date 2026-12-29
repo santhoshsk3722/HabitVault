@@ -171,7 +171,10 @@ fun HabitVaultNavHost(
 
             composable(HabitVaultDestination.SETTINGS.route) {
                 val viewModel: SettingsViewModel = viewModel(
-                    factory = SettingsViewModel.Factory(appContainer.localBackupManager)
+                    factory = SettingsViewModel.Factory(
+                        backupManager = appContainer.localBackupManager,
+                        appUpdateManager = appContainer.appUpdateManager
+                    )
                 )
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
                 SettingsPlaceholderScreen(
@@ -182,7 +185,14 @@ fun HabitVaultNavHost(
                     onImportBackupSelected = viewModel::inspectBackupForRestore,
                     onConfirmRestore = viewModel::confirmRestore,
                     onDismissRestore = viewModel::dismissRestoreDialog,
-                    onFeedbackShown = viewModel::consumeFeedback
+                    onFeedbackShown = viewModel::consumeFeedback,
+                    onCheckForUpdates = viewModel::checkForUpdates,
+                    onDownloadUpdate = viewModel::downloadUpdate,
+                    onRemindLaterUpdate = viewModel::remindLaterForUpdate,
+                    onAwaitingInstallPermission = viewModel::markAwaitingInstallPermission,
+                    onInstallLaunched = viewModel::markInstallLaunched,
+                    onInstallCancelled = viewModel::handleInstallCancelled,
+                    onInstallLaunchFailed = viewModel::handleInstallLaunchFailed
                 )
             }
 

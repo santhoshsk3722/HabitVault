@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.habitvault.app.data.backup.LocalBackupManager
+import com.habitvault.app.data.update.AppUpdateManager
 import com.habitvault.app.domain.backup.BackupParseResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,13 +14,59 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class SettingsViewModel(
-    private val backupManager: LocalBackupManager
+    private val backupManager: LocalBackupManager,
+    private val appUpdateManager: AppUpdateManager? = null
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(SettingsUiState())
+    private val _uiState = MutableStateFlow(
+        SettingsUiState(
+            updateState = appUpdateManager?.state?.value ?: SettingsUiState().updateState
+        )
+    )
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
+    init {
+        if (appUpdateManager != null) {
+            viewModelScope.launch {
+                appUpdateManager.state.collect { updateState ->
+                    _uiState.update { it.copy(updateState = updateState) }
+                }
+            }
+        }
+    }
+
     fun suggestedBackupFileName(): String = backupManager.suggestedBackupFileName()
+
+    fun checkForUpdates() {
+        val manager = appUpdateManager ?: return
+        viewModelScope.launch {
+            manager.checkForUpdates(isManual = true, showNotification = false)
+        }
+    }
+
+    fun downloadUpdate() {
+        appUpdateManager?.startDownload()
+    }
+
+    fun remindLaterForUpdate() {
+        appUpdateManager?.dismissAvailableUpdate()
+    }
+
+    fun markAwaitingInstallPermission() {
+        appUpdateManager?.markAwaitingInstallPermission()
+    }
+
+    fun markInstallLaunched() {
+        appUpdateManager?.markInstallLaunched()
+    }
+
+    fun handleInstallCancelled() {
+        appUpdateManager?.handleInstallCancelled()
+    }
+
+    fun handleInstallLaunchFailed(message: String) {
+        appUpdateManager?.handleInstallLaunchFailed(message)
+    }
 
     fun exportBackup(uri: Uri) {
         if (_uiState.value.isBusy) return
@@ -101,12 +148,13 @@ class SettingsViewModel(
     }
 
     class Factory(
-        private val backupManager: LocalBackupManager
+        private val backupManager: LocalBackupManager,
+        private val appUpdateManager: AppUpdateManager? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(SettingsViewModel::class.java)) {
-                return SettingsViewModel(backupManager) as T
+                return SettingsViewModel(backupManager, appUpdateManager) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }

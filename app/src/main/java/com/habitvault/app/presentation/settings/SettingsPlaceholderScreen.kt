@@ -1,5 +1,6 @@
 package com.habitvault.app.presentation.settings
 
+import android.app.Activity
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,7 +16,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -23,6 +26,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -34,14 +38,23 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.habitvault.app.R
+import com.habitvault.app.data.update.ApkInstallerHelper
+import com.habitvault.app.domain.update.AppUpdateState
+import com.habitvault.app.domain.update.UpdateStatus
+import com.habitvault.app.domain.update.VerificationIntegrityMode
+import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -58,9 +71,18 @@ fun SettingsPlaceholderScreen(
     onConfirmRestore: () -> Unit = {},
     onDismissRestore: () -> Unit = {},
     onFeedbackShown: () -> Unit = {},
+    onCheckForUpdates: () -> Unit = {},
+    onDownloadUpdate: () -> Unit = {},
+    onRemindLaterUpdate: () -> Unit = {},
+    onAwaitingInstallPermission: () -> Unit = {},
+    onInstallLaunched: () -> Unit = {},
+    onInstallCancelled: () -> Unit = {},
+    onInstallLaunchFailed: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    var showInstallPermissionDialog by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -76,6 +98,20 @@ fun SettingsPlaceholderScreen(
         if (uri != null) {
             onImportBackupSelected(uri)
         }
+    }
+
+    val installerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_CANCELED) {
+            onInstallCancelled()
+        }
+    }
+
+    val unknownAppsSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        // Return handled cleanly by MainActivity.onResume + onReturnedFromInstallPermissionSettings.
     }
 
     LaunchedEffect(uiState.feedbackMessage) {
@@ -108,6 +144,7 @@ fun SettingsPlaceholderScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -209,6 +246,33 @@ fun SettingsPlaceholderScreen(
                 }
             }
 
+            AppUpdateCard(
+                updateState = uiState.updateState,
+                onCheckForUpdates = onCheckForUpdates,
+                onDownloadUpdate = onDownloadUpdate,
+                onRemindLater = onRemindLaterUpdate,
+                onInstallUpdate = { apkPath ->
+                    val apkFile = File(apkPath)
+                    if (!apkFile.isFile) {
+                        onInstallLaunchFailed("Downloaded APK file is no longer available. Please download again.")
+                        return@AppUpdateCard
+                    }
+                    if (!ApkInstallerHelper.canRequestPackageInstalls(context)) {
+                        showInstallPermissionDialog = true
+                        return@AppUpdateCard
+                    }
+                    try {
+                        val installIntent = ApkInstallerHelper.createInstallIntent(context, apkFile)
+                        onInstallLaunched()
+                        installerLauncher.launch(installIntent)
+                    } catch (e: Exception) {
+                        onInstallLaunchFailed(
+                            "Unable to open installer: ${e.message ?: "Unknown error."}"
+                        )
+                    }
+                }
+            )
+
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -230,6 +294,38 @@ fun SettingsPlaceholderScreen(
                 }
             }
         }
+    }
+
+    if (showInstallPermissionDialog) {
+        AlertDialog(
+            onDismissRequest = { showInstallPermissionDialog = false },
+            title = { Text(text = stringResource(R.string.update_install_permission_title)) },
+            text = { Text(text = stringResource(R.string.update_install_permission_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showInstallPermissionDialog = false
+                        onAwaitingInstallPermission()
+                        try {
+                            unknownAppsSettingsLauncher.launch(
+                                ApkInstallerHelper.createUnknownAppsSettingsIntent(context)
+                            )
+                        } catch (e: Exception) {
+                            onInstallLaunchFailed(
+                                "Unable to open install settings: ${e.message ?: "Unknown error."}"
+                            )
+                        }
+                    }
+                ) {
+                    Text(text = stringResource(R.string.update_action_open_settings))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showInstallPermissionDialog = false }) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 
     uiState.pendingRestorePayload?.let { payload ->
@@ -271,5 +367,226 @@ fun SettingsPlaceholderScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun AppUpdateCard(
+    updateState: AppUpdateState,
+    onCheckForUpdates: () -> Unit,
+    onDownloadUpdate: () -> Unit,
+    onRemindLater: () -> Unit,
+    onInstallUpdate: (String) -> Unit
+) {
+    val installedLabel = updateState.installedVersionName.ifBlank { "unknown" }
+    val lastCheckedLabel = remember(updateState.lastCheckEpochMillis) {
+        if (updateState.lastCheckEpochMillis > 0L) {
+            formatEpochMillis(updateState.lastCheckEpochMillis)
+        } else {
+            null
+        }
+    }
+    val publishedLabel = remember(updateState.availableRelease?.publishedAtIso) {
+        formatIsoDate(updateState.availableRelease?.publishedAtIso)
+    }
+    val isBusy = updateState.status == UpdateStatus.CHECKING ||
+        updateState.status == UpdateStatus.DOWNLOADING ||
+        updateState.status == UpdateStatus.VERIFYING
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+        )
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.update_section_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                if (isBusy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.update_installed_version, installedLabel),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            updateState.availableRelease?.let { release ->
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = stringResource(R.string.update_latest_version, release.tagName),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                if (publishedLabel != null) {
+                    Text(
+                        text = stringResource(R.string.update_published_at, publishedLabel),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (release.releaseNotes.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = release.releaseNotes,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 8
+                    )
+                }
+            }
+
+            if (lastCheckedLabel != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.update_last_checked, lastCheckedLabel),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (updateState.status == UpdateStatus.DOWNLOADING || updateState.status == UpdateStatus.VERIFYING) {
+                Spacer(modifier = Modifier.height(10.dp))
+                LinearProgressIndicator(
+                    progress = { (updateState.downloadProgressPercent / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = if (updateState.status == UpdateStatus.VERIFYING) {
+                        "Verifying APK integrity and signature…"
+                    } else {
+                        "Downloading: ${updateState.downloadProgressPercent}%"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            updateState.verificationMode?.let { mode ->
+                Spacer(modifier = Modifier.height(6.dp))
+                val labelRes = when (mode) {
+                    VerificationIntegrityMode.DIGEST_AND_SIGNATURE ->
+                        R.string.update_verification_digest_and_sig
+                    VerificationIntegrityMode.SIZE_ARCHIVE_AND_SIGNATURE_FALLBACK ->
+                        R.string.update_verification_fallback_sig
+                }
+                Text(
+                    text = stringResource(labelRes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            updateState.statusMessage?.let { msg ->
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            updateState.errorMessage?.let { err ->
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val apkPath = updateState.downloadedApkPath
+                when {
+                    apkPath != null &&
+                        (updateState.status == UpdateStatus.READY_TO_INSTALL ||
+                            updateState.status == UpdateStatus.INSTALL_CANCELLED ||
+                            updateState.status == UpdateStatus.INSTALLING) -> {
+                        Button(
+                            onClick = { onInstallUpdate(apkPath) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(text = stringResource(R.string.update_action_install))
+                        }
+                        OutlinedButton(
+                            onClick = onCheckForUpdates,
+                            enabled = !isBusy,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(text = stringResource(R.string.update_action_check))
+                        }
+                    }
+
+                    updateState.availableRelease != null && !isBusy -> {
+                        Button(
+                            onClick = onDownloadUpdate,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(text = stringResource(R.string.update_action_download))
+                        }
+                        if (!updateState.isPromptDismissed) {
+                            OutlinedButton(
+                                onClick = onRemindLater,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(text = stringResource(R.string.update_action_remind_later))
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = onCheckForUpdates,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(text = stringResource(R.string.update_action_check))
+                            }
+                        }
+                    }
+
+                    else -> {
+                        Button(
+                            onClick = onCheckForUpdates,
+                            enabled = !isBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(text = stringResource(R.string.update_action_check))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatEpochMillis(epochMillis: Long): String {
+    return DateTimeFormatter.ofPattern("MMM d, yyyy h:mm a", Locale.getDefault())
+        .format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()))
+}
+
+private fun formatIsoDate(isoString: String?): String? {
+    if (isoString.isNullOrBlank()) return null
+    return try {
+        val instant = Instant.parse(isoString)
+        DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
+            .format(instant.atZone(ZoneId.systemDefault()))
+    } catch (_: Exception) {
+        isoString
     }
 }

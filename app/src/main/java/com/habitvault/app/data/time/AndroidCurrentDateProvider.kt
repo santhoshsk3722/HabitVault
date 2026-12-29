@@ -22,7 +22,8 @@ import java.time.ZonedDateTime
 class AndroidCurrentDateProvider(
     private val context: Context? = null,
     private val nowProvider: () -> ZonedDateTime = { ZonedDateTime.now() },
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val onDateChanged: () -> Unit = {}
 ) : CurrentDateProvider {
 
     private val _currentDate = MutableStateFlow(nowProvider().toLocalDate())
@@ -43,12 +44,31 @@ class AndroidCurrentDateProvider(
     }
 
     override fun refreshNow() {
+        val changed = updateDateInternal()
+        if (changed) {
+            onDateChanged()
+        }
+    }
+
+    /**
+     * Refreshes [currentDate] and reschedules the next midnight tick without triggering
+     * [onDateChanged]. Intended for callers (like widget rendering or widget action handlers)
+     * that immediately render or refresh the widget themselves.
+     */
+    fun refreshDateSilently(): LocalDate {
+        updateDateInternal()
+        return _currentDate.value
+    }
+
+    private fun updateDateInternal(): Boolean {
         val now = nowProvider()
         val today = now.toLocalDate()
-        if (_currentDate.value != today) {
+        val changed = _currentDate.value != today
+        if (changed) {
             _currentDate.value = today
         }
         scheduleNextMidnightTick(now)
+        return changed
     }
 
     private fun scheduleNextMidnightTick(now: ZonedDateTime) {

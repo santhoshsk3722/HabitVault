@@ -13,5 +13,7 @@ class HabitVaultApplication : Application() {
         container = AppContainer(this)
         HabitNotificationHelper.ensureChannel(this)
         container.currentDateProvider.start()
+        container.appUpdateManager.confirmInstalledVersionOnLaunch()
+        container.updateWorkScheduler.schedulePeriodicCheck()
     }
 }

@@ -32,7 +32,8 @@ class LocalBackupManager(
     private val currentDateProvider: CurrentDateProvider,
     private val exactAlarmPromptStore: ExactAlarmPromptStore = ExactAlarmPromptStore(context),
     private val dedupStore: ReminderDeduplicationStore = ReminderDeduplicationStore(context),
-    private val nowEpochMillis: () -> Long = { System.currentTimeMillis() }
+    private val nowEpochMillis: () -> Long = { System.currentTimeMillis() },
+    private val onDataRestored: () -> Unit = {}
 ) {
 
     suspend fun buildBackupPayload(): BackupPayload = withContext(Dispatchers.IO) {
@@ -200,6 +201,7 @@ class LocalBackupManager(
         val restoredActiveHabits = habitRepository.getActiveHabitsSnapshot()
         reminderScheduler.rescheduleAll(restoredActiveHabits)
         currentDateProvider.refreshNow()
+        onDataRestored()
 
         payload.toSummary()
     }

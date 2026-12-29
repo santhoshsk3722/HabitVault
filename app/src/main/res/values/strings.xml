@@ -98,6 +98,8 @@
     <string name="notification_channel_name">Habit reminders</string>
     <string name="notification_channel_description">Scheduled daily and weekly reminders for your habits</string>
     <string name="notification_habit_default_body">Time for your %1$s habit.</string>
+    <string name="notification_action_mark_complete">Mark complete</string>
+    <string name="notification_action_snooze_10m">Snooze 10m</string>
 
     <string name="cd_mark_complete">Mark %1$s complete</string>
     <string name="cd_mark_incomplete">Mark %1$s incomplete</string>
@@ -154,4 +156,35 @@
     <string name="restore_dialog_body">This will replace your current local data with:\n• %1$d category(ies)\n• %2$d habit(s) (%3$d archived)\n• %4$d completion log(s)\n• Exported: %5$s\n\nExisting reminder alarms will be cancelled and restored reminders rescheduled.</string>
     <string name="settings_placeholder_title">More settings</string>
     <string name="settings_placeholder_body">Theme overrides will be added in a future milestone.</string>
+
+    <string name="update_section_title">App updates</string>
+    <string name="update_installed_version">Installed: v%1$s</string>
+    <string name="update_latest_version">Latest: %1$s</string>
+    <string name="update_published_at">Published: %1$s</string>
+    <string name="update_last_checked">Last checked: %1$s</string>
+    <string name="update_up_to_date">You\'re on the latest version.</string>
+    <string name="update_available_title">Update available: %1$s</string>
+    <string name="update_action_check">Check for updates</string>
+    <string name="update_action_download">Download update</string>
+    <string name="update_action_install">Install update</string>
+    <string name="update_action_remind_later">Remind me later</string>
+    <string name="update_action_open_settings">Allow installs</string>
+    <string name="update_install_permission_title">Allow app installs</string>
+    <string name="update_install_permission_body">To let you install verified HabitVault updates, allow \"Install unknown apps\" for HabitVault in Android settings. You will always confirm every update before it installs.</string>
+    <string name="update_verification_digest_and_sig">Verified: SHA-256 digest &amp; HabitVault signature</string>
+    <string name="update_verification_fallback_sig">Verified: Size, APK archive &amp; HabitVault signature (no GitHub digest)</string>
+    <string name="update_notification_channel_name">App updates</string>
+    <string name="update_notification_channel_description">Notifications when a new HabitVault release is available</string>
+    <string name="update_notification_title">HabitVault %1$s is available</string>
+    <string name="update_notification_body">Open Settings to review release notes and install the verified update.</string>
+
+    <string name="widget_description">View today\'s habits and mark them complete from your home screen.</string>
+    <string name="widget_loading">Loading today\'s habits…</string>
+    <string name="widget_preview_date">Tuesday, Dec 29</string>
+    <string name="widget_preview_percent">67%</string>
+    <string name="widget_preview_fraction">2/3</string>
+    <string name="widget_preview_habit_1">Morning walk</string>
+    <string name="widget_preview_habit_1_sub">Fitness</string>
+    <string name="widget_preview_habit_2">Deep work</string>
+    <string name="widget_preview_habit_2_sub">Focus • 3/3 this week • Goal met</string>
 </resources>

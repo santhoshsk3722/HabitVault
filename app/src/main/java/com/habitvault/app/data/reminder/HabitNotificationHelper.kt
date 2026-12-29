@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import com.habitvault.app.MainActivity
 import com.habitvault.app.R
 import com.habitvault.app.domain.model.Habit
+import java.time.LocalDate
 
 object HabitNotificationHelper {
     // New channel ID so devices that already created `habit_reminders` (IMPORTANCE_DEFAULT)
@@ -55,7 +56,11 @@ object HabitNotificationHelper {
         }
     }
 
-    fun buildReminderNotification(context: Context, habit: Habit): Notification {
+    fun buildReminderNotification(
+        context: Context,
+        habit: Habit,
+        reminderDate: LocalDate = LocalDate.now()
+    ): Notification {
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -63,6 +68,30 @@ object HabitNotificationHelper {
             context,
             notificationIdFor(habit.id),
             launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val markCompleteIntent = Intent(context, HabitReminderActionReceiver::class.java).apply {
+            action = HabitReminderActionReceiver.ACTION_MARK_COMPLETE
+            putExtra(AndroidHabitReminderScheduler.EXTRA_HABIT_ID, habit.id)
+            putExtra(AndroidHabitReminderScheduler.EXTRA_REMINDER_EPOCH_DAY, reminderDate.toEpochDay())
+        }
+        val markCompletePendingIntent = PendingIntent.getBroadcast(
+            context,
+            markCompleteRequestCodeFor(habit.id),
+            markCompleteIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val snoozeIntent = Intent(context, HabitReminderActionReceiver::class.java).apply {
+            action = HabitReminderActionReceiver.ACTION_SNOOZE_10M
+            putExtra(AndroidHabitReminderScheduler.EXTRA_HABIT_ID, habit.id)
+            putExtra(AndroidHabitReminderScheduler.EXTRA_REMINDER_EPOCH_DAY, reminderDate.toEpochDay())
+        }
+        val snoozePendingIntent = PendingIntent.getBroadcast(
+            context,
+            snoozeActionRequestCodeFor(habit.id),
+            snoozeIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -79,14 +108,28 @@ object HabitNotificationHelper {
             .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
+            .addAction(
+                R.drawable.ic_habit_check,
+                context.getString(R.string.notification_action_mark_complete),
+                markCompletePendingIntent
+            )
+            .addAction(
+                R.drawable.ic_notifications,
+                context.getString(R.string.notification_action_snooze_10m),
+                snoozePendingIntent
+            )
             .build()
     }
 
-    fun showHabitReminder(context: Context, habit: Habit): Boolean {
+    fun showHabitReminder(
+        context: Context,
+        habit: Habit,
+        reminderDate: LocalDate = LocalDate.now()
+    ): Boolean {
         ensureChannel(context)
         if (!hasNotificationPermission(context)) return false
 
-        val notification = buildReminderNotification(context, habit)
+        val notification = buildReminderNotification(context, habit, reminderDate)
         return try {
             NotificationManagerCompat.from(context).notify(notificationIdFor(habit.id), notification)
             true
@@ -95,6 +138,16 @@ object HabitNotificationHelper {
         }
     }
 
+    fun cancelHabitNotification(context: Context, habitId: Long) {
+        NotificationManagerCompat.from(context).cancel(notificationIdFor(habitId))
+    }
+
     fun notificationIdFor(habitId: Long): Int =
         10_000 + ((habitId xor (habitId ushr 32)).toInt() and 0x0FFF_FFFF)
+
+    fun markCompleteRequestCodeFor(habitId: Long): Int =
+        50_000 + ((habitId xor (habitId ushr 32)).toInt() and 0x0FFF_FFFF)
+
+    fun snoozeActionRequestCodeFor(habitId: Long): Int =
+        60_000 + ((habitId xor (habitId ushr 32)).toInt() and 0x0FFF_FFFF)
 }
