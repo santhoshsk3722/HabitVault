@@ -3,6 +3,7 @@
     <string name="app_name">HabitVault</string>
 
     <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_planner">Planner</string>
     <string name="nav_habits">Habits</string>
     <string name="nav_analytics">Analytics</string>
     <string name="nav_settings">Settings</string>
@@ -156,6 +157,41 @@
     <string name="restore_dialog_body">This will replace your current local data with:\n• %1$d category(ies)\n• %2$d habit(s) (%3$d archived)\n• %4$d completion log(s)\n• Exported: %5$s\n\nExisting reminder alarms will be cancelled and restored reminders rescheduled.</string>
     <string name="settings_placeholder_title">More settings</string>
     <string name="settings_placeholder_body">Theme overrides will be added in a future milestone.</string>
+
+    <string name="planner_title">Daily Planner</string>
+    <string name="planner_summary_remaining">%1$d remaining today</string>
+    <string name="planner_summary_done_all">All scheduled habits done!</string>
+    <string name="planner_now_label">Now</string>
+    <string name="planner_upcoming_label">Up next</string>
+    <string name="planner_action_add_routine">Routine</string>
+    <string name="planner_action_templates">Templates</string>
+    <string name="planner_action_complete_routine">Complete all</string>
+    <string name="planner_action_move_to_routine">Move to routine</string>
+    <string name="planner_unassigned_title">Unassigned habits</string>
+    <string name="planner_empty_routines_title">Organize your day into routines</string>
+    <string name="planner_empty_routines_body">Group habits into Morning, Study, Fitness, or Evening blocks. Existing habits keep their schedules and reminders.</string>
+    <string name="planner_empty_group_hint">No scheduled habits in this routine today.</string>
+    <string name="planner_routine_dialog_create">New routine</string>
+    <string name="planner_routine_dialog_edit">Edit routine</string>
+    <string name="planner_routine_label_name">Routine name *</string>
+    <string name="planner_routine_label_description">Description (optional)</string>
+    <string name="planner_routine_label_start">Start time</string>
+    <string name="planner_routine_label_end">End time</string>
+    <string name="planner_routine_cross_midnight_hint">Crosses midnight (e.g. night routine).</string>
+    <string name="planner_templates_title">Choose a routine template</string>
+    <string name="planner_templates_body">Pick a starting point and customize it before saving.</string>
+    <string name="planner_delete_routine_title">Delete routine?</string>
+    <string name="planner_delete_routine_body">Delete \"%1$s\"? All habits in this routine will be preserved as unassigned, along with their completion history and reminders.</string>
+    <string name="planner_complete_routine_title">Complete routine?</string>
+    <string name="planner_complete_routine_body">Mark %1$d eligible scheduled habit(s) in \"%2$s\" complete for today? Archived, future-start, unscheduled, and already-completed habits are skipped.</string>
+    <string name="planner_move_dialog_title">Move \"%1$s\" to…</string>
+    <string name="planner_move_unassigned">No routine (Unassigned)</string>
+    <string name="editor_label_routine">Routine (optional)</string>
+    <string name="editor_routine_none">Unassigned</string>
+    <string name="cd_move_habit_up">Move %1$s up</string>
+    <string name="cd_move_habit_down">Move %1$s down</string>
+    <string name="cd_move_routine_up">Move %1$s routine up</string>
+    <string name="cd_move_routine_down">Move %1$s routine down</string>
 
     <string name="update_section_title">App updates</string>
     <string name="update_installed_version">Installed: v%1$s</string>

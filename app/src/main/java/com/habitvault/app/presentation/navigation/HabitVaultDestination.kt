@@ -14,6 +14,11 @@ enum class HabitVaultDestination(
         labelResId = R.string.nav_dashboard,
         iconResId = R.drawable.ic_nav_dashboard
     ),
+    PLANNER(
+        route = "planner",
+        labelResId = R.string.nav_planner,
+        iconResId = R.drawable.ic_nav_planner
+    ),
     HABITS(
         route = "habits",
         labelResId = R.string.nav_habits,

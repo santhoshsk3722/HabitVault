@@ -3,6 +3,8 @@ package com.habitvault.app.data.mapper
 import com.habitvault.app.data.local.entity.HabitCategoryEntity
 import com.habitvault.app.data.local.entity.HabitCategoryWithCount
 import com.habitvault.app.data.local.entity.HabitCompletionLogEntity
+import com.habitvault.app.data.local.entity.HabitRoutineEntity
+import com.habitvault.app.data.local.entity.HabitRoutineWithCount
 import com.habitvault.app.data.local.entity.HabitWithCategory
 import com.habitvault.app.domain.model.Habit
 import com.habitvault.app.domain.model.HabitCategory
@@ -10,6 +12,7 @@ import com.habitvault.app.domain.model.HabitColor
 import com.habitvault.app.domain.model.HabitCompletionLog
 import com.habitvault.app.domain.model.HabitFrequency
 import com.habitvault.app.domain.model.HabitIcon
+import com.habitvault.app.domain.model.HabitRoutine
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -32,7 +35,10 @@ fun HabitWithCategory.toDomain(): Habit = Habit(
     },
     startDate = LocalDate.ofEpochDay(habit.startDateEpochDay),
     isArchived = habit.isArchived,
-    createdAtEpochMillis = habit.createdAtEpochMillis
+    createdAtEpochMillis = habit.createdAtEpochMillis,
+    routineId = habit.routineId,
+    routineName = routineName,
+    routineSortOrder = habit.routineSortOrder
 )
 
 fun HabitCategoryEntity.toDomain(habitCount: Int = 0): HabitCategory = HabitCategory(
@@ -45,6 +51,25 @@ fun HabitCategoryEntity.toDomain(habitCount: Int = 0): HabitCategory = HabitCate
 )
 
 fun HabitCategoryWithCount.toDomain(): HabitCategory = category.toDomain(habitCount = habitCount)
+
+fun HabitRoutineEntity.toDomain(habitCount: Int = 0): HabitRoutine {
+    val safeStart = startTimeMinutes.coerceIn(0, 1439)
+    val safeEnd = endTimeMinutes.coerceIn(0, 1439)
+    return HabitRoutine(
+        id = id,
+        name = name,
+        description = description,
+        icon = HabitIcon.fromKey(iconKey),
+        color = HabitColor.fromKey(colorKey),
+        sortOrder = sortOrder,
+        startTime = LocalTime.of(safeStart / 60, safeStart % 60),
+        endTime = LocalTime.of(safeEnd / 60, safeEnd % 60),
+        createdAtEpochMillis = createdAtEpochMillis,
+        habitCount = habitCount
+    )
+}
+
+fun HabitRoutineWithCount.toDomain(): HabitRoutine = routine.toDomain(habitCount = habitCount)
 
 fun HabitCompletionLogEntity.toDomain(): HabitCompletionLog = HabitCompletionLog(
     id = id,

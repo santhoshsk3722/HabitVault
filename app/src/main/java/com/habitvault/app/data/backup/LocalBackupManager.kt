@@ -7,6 +7,7 @@ import com.habitvault.app.data.local.HabitVaultDatabase
 import com.habitvault.app.data.local.entity.HabitCategoryEntity
 import com.habitvault.app.data.local.entity.HabitCompletionLogEntity
 import com.habitvault.app.data.local.entity.HabitEntity
+import com.habitvault.app.data.local.entity.HabitRoutineEntity
 import com.habitvault.app.data.reminder.ExactAlarmPromptStore
 import com.habitvault.app.data.reminder.ReminderDeduplicationStore
 import com.habitvault.app.domain.backup.BackupCategory
@@ -15,6 +16,7 @@ import com.habitvault.app.domain.backup.BackupHabit
 import com.habitvault.app.domain.backup.BackupParseResult
 import com.habitvault.app.domain.backup.BackupPayload
 import com.habitvault.app.domain.backup.BackupPreferences
+import com.habitvault.app.domain.backup.BackupRoutine
 import com.habitvault.app.domain.backup.BackupSummary
 import com.habitvault.app.domain.reminder.HabitReminderScheduler
 import com.habitvault.app.domain.repository.HabitRepository
@@ -40,13 +42,21 @@ class LocalBackupManager(
         val today = currentDateProvider.currentDate.value
         val appVersionName = resolveAppVersionName()
 
-        val (categories, habits, logs) = database.withTransaction {
-            Triple(
-                database.habitCategoryDao().getAllCategories(),
-                database.habitDao().getAllHabits(),
-                database.habitCompletionLogDao().getAllLogs()
-            )
+        val (categories, routines, habits, logs) = database.withTransaction {
+            val cats = database.habitCategoryDao().getAllCategories()
+            val rots = database.habitRoutineDao().getAllRoutines()
+            val habs = database.habitDao().getAllHabits()
+            val completionLogs = database.habitCompletionLogDao().getAllLogs()
+            listOf(cats, rots, habs, completionLogs)
         }
+        @Suppress("UNCHECKED_CAST")
+        val categoryEntities = categories as List<HabitCategoryEntity>
+        @Suppress("UNCHECKED_CAST")
+        val routineEntities = routines as List<HabitRoutineEntity>
+        @Suppress("UNCHECKED_CAST")
+        val habitEntities = habits as List<HabitEntity>
+        @Suppress("UNCHECKED_CAST")
+        val logEntities = logs as List<HabitCompletionLogEntity>
 
         val sentTodayIds = dedupStore.getHabitIdsSentForDate(today)
 
@@ -56,7 +66,7 @@ class LocalBackupManager(
             dbSchemaVersion = BackupPayload.CURRENT_DB_SCHEMA_VERSION,
             exportedAtEpochMillis = nowEpochMillis(),
             appVersionName = appVersionName,
-            categories = categories.map {
+            categories = categoryEntities.map {
                 BackupCategory(
                     id = it.id,
                     name = it.name,
@@ -65,7 +75,20 @@ class LocalBackupManager(
                     sortOrder = it.sortOrder
                 )
             },
-            habits = habits.map {
+            routines = routineEntities.map {
+                BackupRoutine(
+                    id = it.id,
+                    name = it.name,
+                    description = it.description,
+                    iconKey = it.iconKey,
+                    colorKey = it.colorKey,
+                    sortOrder = it.sortOrder,
+                    startTimeMinutes = it.startTimeMinutes,
+                    endTimeMinutes = it.endTimeMinutes,
+                    createdAtEpochMillis = it.createdAtEpochMillis
+                )
+            },
+            habits = habitEntities.map {
                 BackupHabit(
                     id = it.id,
                     name = it.name,
@@ -79,10 +102,12 @@ class LocalBackupManager(
                     weekdaysMask = it.weekdaysMask,
                     weeklyTargetCount = it.weeklyTargetCount,
                     reminderMinutesOfDay = it.reminderMinutesOfDay,
-                    startDateEpochDay = it.startDateEpochDay
+                    startDateEpochDay = it.startDateEpochDay,
+                    routineId = it.routineId,
+                    routineSortOrder = it.routineSortOrder
                 )
             },
-            completionLogs = logs.map {
+            completionLogs = logEntities.map {
                 BackupCompletionLog(
                     id = it.id,
                     habitId = it.habitId,
@@ -141,6 +166,7 @@ class LocalBackupManager(
             // Delete child tables before parent tables to satisfy foreign keys.
             database.habitCompletionLogDao().deleteAll()
             database.habitDao().deleteAll()
+            database.habitRoutineDao().deleteAll()
             database.habitCategoryDao().deleteAll()
 
             database.habitCategoryDao().insertAllStrict(
@@ -154,6 +180,23 @@ class LocalBackupManager(
                     )
                 }
             )
+            if (payload.routines.isNotEmpty()) {
+                database.habitRoutineDao().insertAllStrict(
+                    payload.routines.map {
+                        HabitRoutineEntity(
+                            id = it.id,
+                            name = it.name,
+                            description = it.description,
+                            iconKey = it.iconKey,
+                            colorKey = it.colorKey,
+                            sortOrder = it.sortOrder,
+                            startTimeMinutes = it.startTimeMinutes,
+                            endTimeMinutes = it.endTimeMinutes,
+                            createdAtEpochMillis = it.createdAtEpochMillis
+                        )
+                    }
+                )
+            }
             database.habitDao().insertAll(
                 payload.habits.map {
                     HabitEntity(
@@ -169,7 +212,9 @@ class LocalBackupManager(
                         weekdaysMask = it.weekdaysMask,
                         weeklyTargetCount = it.weeklyTargetCount,
                         reminderMinutesOfDay = it.reminderMinutesOfDay,
-                        startDateEpochDay = it.startDateEpochDay
+                        startDateEpochDay = it.startDateEpochDay,
+                        routineId = it.routineId,
+                        routineSortOrder = it.routineSortOrder
                     )
                 }
             )

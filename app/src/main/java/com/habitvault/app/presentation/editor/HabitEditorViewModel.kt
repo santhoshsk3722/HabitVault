@@ -40,6 +40,20 @@ class HabitEditorViewModel(
     init {
         loadInitialData()
         observeCategories()
+        observeRoutines()
+    }
+
+    private fun observeRoutines() {
+        viewModelScope.launch {
+            habitRepository.observeRoutines().collect { routines ->
+                _uiState.update { current ->
+                    val validRoutineId = current.selectedRoutineId?.takeIf { id ->
+                        routines.any { it.id == id }
+                    }
+                    current.copy(routines = routines, selectedRoutineId = validRoutineId)
+                }
+            }
+        }
     }
 
     private fun observeCategories() {
@@ -63,6 +77,7 @@ class HabitEditorViewModel(
     private fun loadInitialData() {
         viewModelScope.launch {
             val categories = habitRepository.observeCategories().first()
+            val routines = habitRepository.observeRoutines().first()
             val defaultCategoryId = categories.firstOrNull()?.id ?: 1L
             val existingHabit = editingHabitId?.let { id ->
                 habitRepository.observeHabitById(id).first()
@@ -73,6 +88,8 @@ class HabitEditorViewModel(
                     it.copy(
                         isLoading = false,
                         categories = categories,
+                        routines = routines,
+                        selectedRoutineId = existingHabit.routineId,
                         name = existingHabit.name,
                         description = existingHabit.description,
                         selectedCategoryId = existingHabit.categoryId,
@@ -91,6 +108,7 @@ class HabitEditorViewModel(
                     it.copy(
                         isLoading = false,
                         categories = categories,
+                        routines = routines,
                         selectedCategoryId = defaultCategoryId
                     )
                 }
@@ -108,6 +126,10 @@ class HabitEditorViewModel(
 
     fun onCategorySelected(categoryId: Long) {
         _uiState.update { it.copy(selectedCategoryId = categoryId) }
+    }
+
+    fun onRoutineSelected(routineId: Long?) {
+        _uiState.update { it.copy(selectedRoutineId = routineId) }
     }
 
     fun onIconSelected(icon: HabitIcon) {
@@ -194,7 +216,8 @@ class HabitEditorViewModel(
             color = current.color,
             frequency = frequency,
             reminderTime = if (current.reminderEnabled) current.reminderTime else null,
-            startDate = current.startDate
+            startDate = current.startDate,
+            routineId = current.selectedRoutineId
         )
 
         _uiState.update { it.copy(isSaving = true, nameError = null, scheduleError = null) }

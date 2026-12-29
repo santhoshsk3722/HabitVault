@@ -5,6 +5,7 @@ import com.habitvault.app.domain.model.HabitColor
 import com.habitvault.app.domain.model.HabitFrequency
 import com.habitvault.app.domain.model.HabitFrequencyType
 import com.habitvault.app.domain.model.HabitIcon
+import com.habitvault.app.domain.model.HabitRoutine
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -17,6 +18,8 @@ data class HabitEditorUiState(
     val description: String = "",
     val categories: List<HabitCategory> = emptyList(),
     val selectedCategoryId: Long = 1L,
+    val routines: List<HabitRoutine> = emptyList(),
+    val selectedRoutineId: Long? = null,
     val icon: HabitIcon = HabitIcon.CHECK,
     val color: HabitColor = HabitColor.TEAL,
     val frequencyType: HabitFrequencyType = HabitFrequencyType.DAILY,

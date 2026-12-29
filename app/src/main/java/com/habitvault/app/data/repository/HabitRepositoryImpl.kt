@@ -5,13 +5,17 @@ import com.habitvault.app.data.local.HabitVaultDatabase
 import com.habitvault.app.data.local.entity.HabitCategoryEntity
 import com.habitvault.app.data.local.entity.HabitCompletionLogEntity
 import com.habitvault.app.data.local.entity.HabitEntity
+import com.habitvault.app.data.local.entity.HabitRoutineEntity
 import com.habitvault.app.data.mapper.toDomain
 import com.habitvault.app.domain.model.Habit
 import com.habitvault.app.domain.model.HabitCategory
 import com.habitvault.app.domain.model.HabitCategoryDraft
 import com.habitvault.app.domain.model.HabitCompletionLog
 import com.habitvault.app.domain.model.HabitDraft
+import com.habitvault.app.domain.model.HabitFrequency
 import com.habitvault.app.domain.model.HabitFrequencyType
+import com.habitvault.app.domain.model.HabitRoutine
+import com.habitvault.app.domain.model.HabitRoutineDraft
 import com.habitvault.app.domain.repository.CategoryDeleteOutcome
 import com.habitvault.app.domain.repository.HabitRepository
 import kotlinx.coroutines.flow.Flow
@@ -27,6 +31,7 @@ class HabitRepositoryImpl(
 
     private val habitDao = database.habitDao()
     private val categoryDao = database.habitCategoryDao()
+    private val routineDao = database.habitRoutineDao()
     private val completionLogDao = database.habitCompletionLogDao()
 
     override fun observeActiveHabits(): Flow<List<Habit>> =
@@ -69,6 +74,8 @@ class HabitRepositoryImpl(
         } else {
             categoryDao.getAllCategories().firstOrNull()?.id ?: HabitVaultDatabase.DEFAULT_CATEGORY_ID
         }
+        val resolvedRoutineId = draft.routineId?.takeIf { routineDao.getById(it) != null }
+        val nextRoutineOrder = habitDao.getNextRoutineSortOrder(resolvedRoutineId)
         val entity = HabitEntity(
             name = draft.name.trim(),
             description = draft.description.trim(),
@@ -89,7 +96,9 @@ class HabitRepositoryImpl(
                 HabitFrequencyType.CUSTOM_WEEKLY -> draft.frequency.weeklyTargetCount.coerceIn(1, 7)
             },
             reminderMinutesOfDay = draft.reminderTime?.let { it.hour * 60 + it.minute },
-            startDateEpochDay = draft.startDate.toEpochDay()
+            startDateEpochDay = draft.startDate.toEpochDay(),
+            routineId = resolvedRoutineId,
+            routineSortOrder = nextRoutineOrder
         )
         val id = habitDao.insert(entity)
         onDataChanged()
@@ -102,6 +111,12 @@ class HabitRepositoryImpl(
             draft.categoryId
         } else {
             existing.categoryId
+        }
+        val resolvedRoutineId = draft.routineId?.takeIf { routineDao.getById(it) != null }
+        val resolvedRoutineSortOrder = if (resolvedRoutineId != existing.routineId) {
+            habitDao.getNextRoutineSortOrder(resolvedRoutineId)
+        } else {
+            existing.routineSortOrder
         }
         val updated = existing.copy(
             name = draft.name.trim(),
@@ -121,7 +136,9 @@ class HabitRepositoryImpl(
                 HabitFrequencyType.CUSTOM_WEEKLY -> draft.frequency.weeklyTargetCount.coerceIn(1, 7)
             },
             reminderMinutesOfDay = draft.reminderTime?.let { it.hour * 60 + it.minute },
-            startDateEpochDay = draft.startDate.toEpochDay()
+            startDateEpochDay = draft.startDate.toEpochDay(),
+            routineId = resolvedRoutineId,
+            routineSortOrder = resolvedRoutineSortOrder
         )
         habitDao.update(updated)
         onDataChanged()
@@ -204,6 +221,170 @@ class HabitRepositoryImpl(
 
     override suspend fun findCategoryByNameIgnoringCase(name: String): HabitCategory? =
         categoryDao.getByNameIgnoringCase(name.trim())?.toDomain()
+
+    override fun observeRoutines(): Flow<List<HabitRoutine>> =
+        routineDao.observeRoutinesWithHabitCount().map { rows ->
+            rows.map { it.toDomain() }
+        }
+
+    override suspend fun getRoutineById(routineId: Long): HabitRoutine? {
+        val entity = routineDao.getById(routineId) ?: return null
+        return entity.toDomain(habitCount = routineDao.countHabitsInRoutine(routineId))
+    }
+
+    override suspend fun findRoutineByNameIgnoringCase(name: String): HabitRoutine? =
+        routineDao.getByNameIgnoringCase(name.trim())?.toDomain()
+
+    override suspend fun createRoutine(draft: HabitRoutineDraft): Long {
+        val id = database.withTransaction {
+            val nextOrder = routineDao.getNextSortOrder()
+            routineDao.insert(
+                HabitRoutineEntity(
+                    name = draft.name.trim(),
+                    description = draft.description.trim(),
+                    iconKey = draft.icon.key,
+                    colorKey = draft.color.key,
+                    sortOrder = nextOrder,
+                    startTimeMinutes = draft.startTime.hour * 60 + draft.startTime.minute,
+                    endTimeMinutes = draft.endTime.hour * 60 + draft.endTime.minute,
+                    createdAtEpochMillis = nowEpochMillis()
+                )
+            )
+        }
+        onDataChanged()
+        return id
+    }
+
+    override suspend fun updateRoutine(routineId: Long, draft: HabitRoutineDraft) {
+        val updated = database.withTransaction {
+            val existing = routineDao.getById(routineId) ?: return@withTransaction false
+            routineDao.update(
+                existing.copy(
+                    name = draft.name.trim(),
+                    description = draft.description.trim(),
+                    iconKey = draft.icon.key,
+                    colorKey = draft.color.key,
+                    startTimeMinutes = draft.startTime.hour * 60 + draft.startTime.minute,
+                    endTimeMinutes = draft.endTime.hour * 60 + draft.endTime.minute
+                )
+            )
+            true
+        }
+        if (updated) onDataChanged()
+    }
+
+    override suspend fun deleteRoutineSafely(routineId: Long): Boolean {
+        val deleted = database.withTransaction {
+            val existing = routineDao.getById(routineId) ?: return@withTransaction false
+            // Explicitly unassign habits before deleting the routine so user habits are always preserved.
+            habitDao.unassignAllFromRoutine(existing.id)
+            routineDao.deleteById(existing.id) > 0
+        }
+        if (deleted) onDataChanged()
+        return deleted
+    }
+
+    override suspend fun reorderRoutines(orderedRoutineIds: List<Long>) {
+        var changed = false
+        database.withTransaction {
+            val all = routineDao.getAllRoutines().associateBy { it.id }
+            val updated = mutableListOf<HabitRoutineEntity>()
+            var order = 0
+            for (id in orderedRoutineIds) {
+                val routine = all[id] ?: continue
+                if (routine.sortOrder != order) {
+                    updated.add(routine.copy(sortOrder = order))
+                }
+                order++
+            }
+            for (routine in all.values.filter { it.id !in orderedRoutineIds }) {
+                if (routine.sortOrder != order) {
+                    updated.add(routine.copy(sortOrder = order))
+                }
+                order++
+            }
+            if (updated.isNotEmpty()) {
+                routineDao.updateAll(updated)
+                changed = true
+            }
+        }
+        if (changed) onDataChanged()
+    }
+
+    override suspend fun assignHabitToRoutine(habitId: Long, routineId: Long?) {
+        val changed = database.withTransaction {
+            val existing = habitDao.getById(habitId) ?: return@withTransaction false
+            val validRoutineId = routineId?.takeIf { routineDao.getById(it) != null }
+            if (existing.routineId == validRoutineId) return@withTransaction false
+            val nextOrder = habitDao.getNextRoutineSortOrder(validRoutineId)
+            habitDao.updateRoutineAssignment(habitId, validRoutineId, nextOrder) > 0
+        }
+        if (changed) onDataChanged()
+    }
+
+    override suspend fun reorderHabitsInRoutine(routineId: Long?, orderedHabitIds: List<Long>) {
+        var changed = false
+        database.withTransaction {
+            val groupHabits = habitDao.getActiveHabitsInRoutine(routineId).associateBy { it.id }
+            var order = 0
+            val seen = mutableSetOf<Long>()
+            for (id in orderedHabitIds) {
+                val habit = groupHabits[id] ?: continue
+                seen.add(id)
+                if (habit.routineSortOrder != order) {
+                    habitDao.updateRoutineSortOrder(id, order)
+                    changed = true
+                }
+                order++
+            }
+            for (habit in groupHabits.values.filter { it.id !in seen }) {
+                if (habit.routineSortOrder != order) {
+                    habitDao.updateRoutineSortOrder(habit.id, order)
+                    changed = true
+                }
+                order++
+            }
+        }
+        if (changed) onDataChanged()
+    }
+
+    override suspend fun completeEligibleHabitsInRoutine(
+        routineId: Long?,
+        date: LocalDate
+    ): List<Long> {
+        val epochDay = date.toEpochDay()
+        val now = nowEpochMillis()
+        val newlyCompletedIds = database.withTransaction {
+            val habitsInGroup = habitDao.getActiveHabitsInRoutine(routineId)
+            val completedIds = mutableListOf<Long>()
+            for (entity in habitsInGroup) {
+                if (entity.isArchived) continue
+                val startDate = LocalDate.ofEpochDay(entity.startDateEpochDay)
+                if (date.isBefore(startDate)) continue
+                val frequency = HabitFrequency.fromStorage(
+                    typeKey = entity.frequencyType,
+                    weekdaysMask = entity.weekdaysMask,
+                    weeklyTargetCount = entity.weeklyTargetCount
+                )
+                if (!frequency.isScheduledOn(date)) continue
+                val insertedId = completionLogDao.insertIgnoreDuplicate(
+                    HabitCompletionLogEntity(
+                        habitId = entity.id,
+                        dateEpochDay = epochDay,
+                        completedAtEpochMillis = now
+                    )
+                )
+                if (insertedId != -1L) {
+                    completedIds.add(entity.id)
+                }
+            }
+            completedIds
+        }
+        if (newlyCompletedIds.isNotEmpty()) {
+            onDataChanged()
+        }
+        return newlyCompletedIds
+    }
 
     override suspend fun setHabitCompletion(
         habitId: Long,

@@ -5,7 +5,10 @@ import com.habitvault.app.domain.model.HabitCategory
 import com.habitvault.app.domain.model.HabitCategoryDraft
 import com.habitvault.app.domain.model.HabitCompletionLog
 import com.habitvault.app.domain.model.HabitDraft
+import com.habitvault.app.domain.model.HabitRoutine
+import com.habitvault.app.domain.model.HabitRoutineDraft
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import java.time.LocalDate
 
 sealed interface CategoryDeleteOutcome {
@@ -36,6 +39,17 @@ interface HabitRepository {
     suspend fun reorderCategories(orderedCategoryIds: List<Long>)
     suspend fun deleteCategoryIfUnused(categoryId: Long): CategoryDeleteOutcome
     suspend fun findCategoryByNameIgnoringCase(name: String): HabitCategory?
+
+    fun observeRoutines(): Flow<List<HabitRoutine>> = flowOf(emptyList())
+    suspend fun getRoutineById(routineId: Long): HabitRoutine? = null
+    suspend fun findRoutineByNameIgnoringCase(name: String): HabitRoutine? = null
+    suspend fun createRoutine(draft: HabitRoutineDraft): Long = 0L
+    suspend fun updateRoutine(routineId: Long, draft: HabitRoutineDraft) = Unit
+    suspend fun deleteRoutineSafely(routineId: Long): Boolean = false
+    suspend fun reorderRoutines(orderedRoutineIds: List<Long>) = Unit
+    suspend fun assignHabitToRoutine(habitId: Long, routineId: Long?) = Unit
+    suspend fun reorderHabitsInRoutine(routineId: Long?, orderedHabitIds: List<Long>) = Unit
+    suspend fun completeEligibleHabitsInRoutine(routineId: Long?, date: LocalDate): List<Long> = emptyList()
 
     /**
      * Marks a habit complete or incomplete for [date].

@@ -11,5 +11,6 @@ data class HabitDraft(
     val color: HabitColor,
     val frequency: HabitFrequency,
     val reminderTime: LocalTime?,
-    val startDate: LocalDate
+    val startDate: LocalDate,
+    val routineId: Long? = null
 )

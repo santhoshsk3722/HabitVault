@@ -15,11 +15,19 @@ import androidx.room.PrimaryKey
             childColumns = ["category_id"],
             onDelete = ForeignKey.RESTRICT,
             onUpdate = ForeignKey.NO_ACTION
+        ),
+        ForeignKey(
+            entity = HabitRoutineEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["routine_id"],
+            onDelete = ForeignKey.SET_NULL,
+            onUpdate = ForeignKey.NO_ACTION
         )
     ],
     indices = [
         Index(value = ["category_id"]),
-        Index(value = ["is_archived"])
+        Index(value = ["is_archived"]),
+        Index(value = ["routine_id"])
     ]
 )
 data class HabitEntity(
@@ -46,5 +54,9 @@ data class HabitEntity(
     @ColumnInfo(name = "reminder_minutes_of_day")
     val reminderMinutesOfDay: Int?,
     @ColumnInfo(name = "start_date_epoch_day")
-    val startDateEpochDay: Long
+    val startDateEpochDay: Long,
+    @ColumnInfo(name = "routine_id")
+    val routineId: Long? = null,
+    @ColumnInfo(name = "routine_sort_order", defaultValue = "0")
+    val routineSortOrder: Int = 0
 )

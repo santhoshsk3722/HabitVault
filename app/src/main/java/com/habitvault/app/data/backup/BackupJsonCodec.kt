@@ -6,6 +6,7 @@ import com.habitvault.app.domain.backup.BackupHabit
 import com.habitvault.app.domain.backup.BackupParseResult
 import com.habitvault.app.domain.backup.BackupPayload
 import com.habitvault.app.domain.backup.BackupPreferences
+import com.habitvault.app.domain.backup.BackupRoutine
 import com.habitvault.app.domain.model.HabitFrequencyType
 import org.json.JSONArray
 import org.json.JSONException
@@ -37,6 +38,24 @@ object BackupJsonCodec {
         }
         root.put("categories", categoriesArray)
 
+        val routinesArray = JSONArray()
+        for (routine in payload.routines) {
+            routinesArray.put(
+                JSONObject().apply {
+                    put("id", routine.id)
+                    put("name", routine.name)
+                    put("description", routine.description)
+                    put("iconKey", routine.iconKey)
+                    put("colorKey", routine.colorKey)
+                    put("sortOrder", routine.sortOrder)
+                    put("startTimeMinutes", routine.startTimeMinutes)
+                    put("endTimeMinutes", routine.endTimeMinutes)
+                    put("createdAtEpochMillis", routine.createdAtEpochMillis)
+                }
+            )
+        }
+        root.put("routines", routinesArray)
+
         val habitsArray = JSONArray()
         for (habit in payload.habits) {
             habitsArray.put(
@@ -58,6 +77,12 @@ object BackupJsonCodec {
                         put("reminderMinutesOfDay", JSONObject.NULL)
                     }
                     put("startDateEpochDay", habit.startDateEpochDay)
+                    if (habit.routineId != null) {
+                        put("routineId", habit.routineId)
+                    } else {
+                        put("routineId", JSONObject.NULL)
+                    }
+                    put("routineSortOrder", habit.routineSortOrder)
                 }
             )
         }
@@ -162,6 +187,57 @@ object BackupJsonCodec {
                 )
             }
 
+            val routines = mutableListOf<BackupRoutine>()
+            val routineIds = mutableSetOf<Long>()
+            val routineNames = mutableSetOf<String>()
+            val routinesJson = root.optJSONArray("routines")
+            if (routinesJson != null) {
+                for (i in 0 until routinesJson.length()) {
+                    val obj = routinesJson.getJSONObject(i)
+                    val id = obj.getLong("id")
+                    val name = obj.getString("name").trim()
+                    val description = obj.optString("description", "")
+                    val iconKey = obj.optString("iconKey", "star")
+                    val colorKey = obj.optString("colorKey", "teal")
+                    val sortOrder = obj.getInt("sortOrder")
+                    val startTimeMinutes = obj.getInt("startTimeMinutes")
+                    val endTimeMinutes = obj.getInt("endTimeMinutes")
+                    val createdAt = obj.optLong("createdAtEpochMillis", 0L)
+
+                    if (id <= 0L) return BackupParseResult.Failure("Invalid routine ID: $id.")
+                    if (name.isEmpty()) return BackupParseResult.Failure("Routine name cannot be blank.")
+                    if (!routineIds.add(id)) {
+                        return BackupParseResult.Failure("Duplicate routine ID in backup: $id.")
+                    }
+                    if (!routineNames.add(name.lowercase())) {
+                        return BackupParseResult.Failure("Duplicate routine name in backup: '$name'.")
+                    }
+                    if (startTimeMinutes !in 0..1439 || endTimeMinutes !in 0..1439) {
+                        return BackupParseResult.Failure(
+                            "Routine '$name' has invalid time range ($startTimeMinutes..$endTimeMinutes)."
+                        )
+                    }
+                    if (startTimeMinutes == endTimeMinutes) {
+                        return BackupParseResult.Failure(
+                            "Routine '$name' start and end times cannot be identical."
+                        )
+                    }
+                    routines.add(
+                        BackupRoutine(
+                            id = id,
+                            name = name,
+                            description = description,
+                            iconKey = iconKey,
+                            colorKey = colorKey,
+                            sortOrder = sortOrder,
+                            startTimeMinutes = startTimeMinutes,
+                            endTimeMinutes = endTimeMinutes,
+                            createdAtEpochMillis = createdAt
+                        )
+                    )
+                }
+            }
+
             val habitsJson = root.optJSONArray("habits")
                 ?: return BackupParseResult.Failure("Backup file is missing habits.")
             val habits = mutableListOf<BackupHabit>()
@@ -185,6 +261,12 @@ object BackupJsonCodec {
                     obj.getInt("reminderMinutesOfDay")
                 }
                 val startDateEpochDay = obj.getLong("startDateEpochDay")
+                val routineId: Long? = if (obj.isNull("routineId") || !obj.has("routineId")) {
+                    null
+                } else {
+                    obj.getLong("routineId")
+                }
+                val routineSortOrder = obj.optInt("routineSortOrder", 0)
 
                 if (id <= 0L) return BackupParseResult.Failure("Invalid habit ID: $id.")
                 if (!habitIds.add(id)) {
@@ -194,6 +276,11 @@ object BackupJsonCodec {
                 if (categoryId !in categoryIds) {
                     return BackupParseResult.Failure(
                         "Habit '$name' references missing category ID $categoryId."
+                    )
+                }
+                if (routineId != null && routineId !in routineIds) {
+                    return BackupParseResult.Failure(
+                        "Habit '$name' references missing routine ID $routineId."
                     )
                 }
                 if (frequencyType !in VALID_FREQUENCY_TYPES) {
@@ -233,7 +320,9 @@ object BackupJsonCodec {
                         weekdaysMask = weekdaysMask,
                         weeklyTargetCount = weeklyTargetCount,
                         reminderMinutesOfDay = reminderMinutes,
-                        startDateEpochDay = startDateEpochDay
+                        startDateEpochDay = startDateEpochDay,
+                        routineId = routineId,
+                        routineSortOrder = routineSortOrder
                     )
                 )
             }
@@ -307,6 +396,7 @@ object BackupJsonCodec {
                     exportedAtEpochMillis = exportedAt,
                     appVersionName = appVersionName,
                     categories = categories,
+                    routines = routines,
                     habits = habits,
                     completionLogs = logs,
                     preferences = preferences

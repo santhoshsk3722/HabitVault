@@ -54,7 +54,11 @@ class HabitVaultMigrationTest {
             HabitVaultDatabase::class.java,
             dbFile.absolutePath
         )
-            .addMigrations(HabitVaultDatabase.MIGRATION_1_2, HabitVaultDatabase.MIGRATION_2_3)
+            .addMigrations(
+                HabitVaultDatabase.MIGRATION_1_2,
+                HabitVaultDatabase.MIGRATION_2_3,
+                HabitVaultDatabase.MIGRATION_3_4
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -145,7 +149,7 @@ class HabitVaultMigrationTest {
             HabitVaultDatabase::class.java,
             dbFile.absolutePath
         )
-            .addMigrations(HabitVaultDatabase.MIGRATION_2_3)
+            .addMigrations(HabitVaultDatabase.MIGRATION_2_3, HabitVaultDatabase.MIGRATION_3_4)
             .allowMainThreadQueries()
             .build()
 
@@ -166,6 +170,92 @@ class HabitVaultMigrationTest {
             val logs = migratedRoomDb.habitCompletionLogDao().observeLogsForHabit(7L).first()
             assertEquals(1, logs.size)
             assertEquals(epochDay, logs.first().dateEpochDay)
+        } finally {
+            migratedRoomDb.close()
+        }
+    }
+
+    @Test
+    fun migrate3To4AddsRoutinesTableAndPreservesAllHabitsRemindersAndCompletionLogs() = runTest {
+        val createdAtMillis = 1_767_000_000_000L
+        val epochDay = LocalDate.of(2026, 12, 29).toEpochDay()
+        createDatabaseFromExportedSchema(
+            version = 3,
+            schemaFileName = "3.json",
+            seedData = { db ->
+                db.execSQL(
+                    """
+                    INSERT INTO `habit_categories` (`id`, `name`, `icon_key`, `color_key`, `sort_order`)
+                    VALUES (1, 'General', 'check', 'slate', 0),
+                           (2, 'Health', 'heart', 'emerald', 1)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `habits` (
+                        `id`, `name`, `description`, `is_archived`, `created_at_epoch_millis`,
+                        `category_id`, `icon_key`, `color_key`, `frequency_type`,
+                        `weekdays_mask`, `weekly_target_count`, `reminder_minutes_of_day`,
+                        `start_date_epoch_day`
+                    )
+                    VALUES (
+                        11, 'Morning Walk', '30 min outside', 0, $createdAtMillis,
+                        2, 'flame', 'emerald', 'DAILY',
+                        127, 7, 450, $epochDay
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `habit_completion_logs` (`id`, `habit_id`, `date_epoch_day`, `completed_at_epoch_millis`)
+                    VALUES (501, 11, $epochDay, $createdAtMillis)
+                    """.trimIndent()
+                )
+            }
+        )
+
+        val migratedRoomDb = Room.databaseBuilder(
+            context,
+            HabitVaultDatabase::class.java,
+            dbFile.absolutePath
+        )
+            .addMigrations(HabitVaultDatabase.MIGRATION_3_4)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val habits = migratedRoomDb.habitDao().observeActiveHabitsWithCategory().first()
+            assertEquals(1, habits.size)
+            val h = habits.first()
+            assertEquals(11L, h.habit.id)
+            assertEquals("Morning Walk", h.habit.name)
+            assertEquals(450, h.habit.reminderMinutesOfDay)
+            assertEquals(null, h.habit.routineId)
+            assertEquals(0, h.habit.routineSortOrder)
+
+            // Completion logs must survive the `habits` table rebuild with FK enforcement!
+            val logs = migratedRoomDb.habitCompletionLogDao().observeLogsForHabit(11L).first()
+            assertEquals(1, logs.size)
+            assertEquals(501L, logs.first().id)
+
+            // Verify FK ON DELETE SET NULL when a routine is deleted.
+            val routineId = migratedRoomDb.habitRoutineDao().insert(
+                com.habitvault.app.data.local.entity.HabitRoutineEntity(
+                    name = "Morning",
+                    description = "",
+                    iconKey = "flame",
+                    colorKey = "amber",
+                    sortOrder = 0,
+                    startTimeMinutes = 360,
+                    endTimeMinutes = 540,
+                    createdAtEpochMillis = createdAtMillis
+                )
+            )
+            migratedRoomDb.habitDao().updateRoutineAssignment(11L, routineId, 0)
+            migratedRoomDb.habitRoutineDao().deleteById(routineId)
+            val afterDelete = migratedRoomDb.habitDao().getById(11L)
+            assertNotNull(afterDelete)
+            assertEquals(null, afterDelete!!.routineId)
         } finally {
             migratedRoomDb.close()
         }

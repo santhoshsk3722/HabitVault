@@ -36,6 +36,8 @@ import com.habitvault.app.presentation.editor.HabitEditorScreen
 import com.habitvault.app.presentation.editor.HabitEditorViewModel
 import com.habitvault.app.presentation.habits.HabitsScreen
 import com.habitvault.app.presentation.habits.HabitsViewModel
+import com.habitvault.app.presentation.planner.PlannerScreen
+import com.habitvault.app.presentation.planner.PlannerViewModel
 import com.habitvault.app.presentation.settings.SettingsPlaceholderScreen
 import com.habitvault.app.presentation.settings.SettingsViewModel
 
@@ -127,6 +129,55 @@ fun HabitVaultNavHost(
                     onAddHabit = { navController.navigate(habitEditorRoute()) },
                     onEditHabit = { habitId -> navController.navigate(habitEditorRoute(habitId)) },
                     onToggleHabit = viewModel::toggleHabitCompletion
+                )
+            }
+
+            composable(HabitVaultDestination.PLANNER.route) {
+                val viewModel: PlannerViewModel = viewModel(
+                    factory = PlannerViewModel.Factory(
+                        observeDailyPlannerUseCase = appContainer.observeDailyPlannerUseCase,
+                        currentDateProvider = appContainer.currentDateProvider,
+                        saveRoutineUseCase = appContainer.saveRoutineUseCase,
+                        deleteRoutineUseCase = appContainer.deleteRoutineUseCase,
+                        reorderRoutinesUseCase = appContainer.reorderRoutinesUseCase,
+                        assignHabitToRoutineUseCase = appContainer.assignHabitToRoutineUseCase,
+                        reorderHabitsInRoutineUseCase = appContainer.reorderHabitsInRoutineUseCase,
+                        completeRoutineUseCase = appContainer.completeRoutineUseCase,
+                        toggleHabitCompletionUseCase = appContainer.toggleHabitCompletionUseCase
+                    )
+                )
+                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+                PlannerScreen(
+                    uiState = uiState,
+                    onAddRoutine = viewModel::openCreateRoutineDialog,
+                    onEditRoutine = viewModel::openEditRoutineDialog,
+                    onRequestDeleteRoutine = viewModel::requestDeleteRoutine,
+                    onConfirmDeleteRoutine = viewModel::confirmDeleteRoutine,
+                    onDismissDeleteDialog = viewModel::dismissDeleteDialog,
+                    onOpenTemplates = viewModel::openTemplatePicker,
+                    onDismissTemplates = viewModel::dismissTemplatePicker,
+                    onSelectTemplate = viewModel::selectTemplate,
+                    onDialogNameChange = viewModel::onDialogNameChange,
+                    onDialogDescriptionChange = viewModel::onDialogDescriptionChange,
+                    onDialogIconSelected = viewModel::onDialogIconSelected,
+                    onDialogColorSelected = viewModel::onDialogColorSelected,
+                    onDialogStartTimeChange = viewModel::onDialogStartTimeChange,
+                    onDialogEndTimeChange = viewModel::onDialogEndTimeChange,
+                    onSaveRoutine = viewModel::saveRoutine,
+                    onDismissEditorDialog = viewModel::dismissEditorDialog,
+                    onMoveRoutineUp = viewModel::moveRoutineUp,
+                    onMoveRoutineDown = viewModel::moveRoutineDown,
+                    onMoveHabitUp = viewModel::moveHabitUp,
+                    onMoveHabitDown = viewModel::moveHabitDown,
+                    onRequestMoveHabit = viewModel::requestMoveHabitToRoutine,
+                    onAssignHabitToRoutine = viewModel::assignHabitToRoutine,
+                    onDismissMoveHabitDialog = viewModel::dismissMoveHabitDialog,
+                    onToggleHabit = viewModel::toggleHabitCompletion,
+                    onEditHabit = { habitId -> navController.navigate(habitEditorRoute(habitId)) },
+                    onRequestCompleteRoutine = viewModel::requestCompleteRoutine,
+                    onConfirmCompleteRoutine = viewModel::confirmCompleteRoutine,
+                    onDismissCompleteRoutineDialog = viewModel::dismissCompleteRoutineDialog,
+                    onFeedbackShown = viewModel::consumeFeedback
                 )
             }
 
@@ -237,6 +288,7 @@ fun HabitVaultNavHost(
                     onNameChange = viewModel::onNameChange,
                     onDescriptionChange = viewModel::onDescriptionChange,
                     onCategorySelected = viewModel::onCategorySelected,
+                    onRoutineSelected = viewModel::onRoutineSelected,
                     onIconSelected = viewModel::onIconSelected,
                     onColorSelected = viewModel::onColorSelected,
                     onFrequencyTypeSelected = viewModel::onFrequencyTypeSelected,

@@ -102,6 +102,7 @@ fun HabitEditorScreen(
     onNameChange: (String) -> Unit,
     onDescriptionChange: (String) -> Unit,
     onCategorySelected: (Long) -> Unit,
+    onRoutineSelected: (Long?) -> Unit = {},
     onIconSelected: (HabitIcon) -> Unit,
     onColorSelected: (HabitColor) -> Unit,
     onFrequencyTypeSelected: (HabitFrequencyType) -> Unit,
@@ -296,6 +297,35 @@ fun HabitEditorScreen(
                             },
                             label = { Text(text = category.name) }
                         )
+                    }
+                }
+            }
+
+            if (uiState.routines.isNotEmpty()) {
+                SectionBlock(title = stringResource(R.string.editor_label_routine)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        FilterChip(
+                            selected = uiState.selectedRoutineId == null,
+                            onClick = { onRoutineSelected(null) },
+                            label = { Text(text = stringResource(R.string.editor_routine_none)) }
+                        )
+                        uiState.routines.forEach { routine ->
+                            FilterChip(
+                                selected = uiState.selectedRoutineId == routine.id,
+                                onClick = { onRoutineSelected(routine.id) },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(routine.icon.toDrawableRes()),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text(text = routine.name) }
+                            )
+                        }
                     }
                 }
             }

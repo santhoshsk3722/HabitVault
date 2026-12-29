@@ -13,16 +13,23 @@ import com.habitvault.app.data.update.WorkManagerUpdateScheduler
 import com.habitvault.app.data.widget.GlanceHabitWidgetUpdater
 import com.habitvault.app.domain.reminder.HabitReminderScheduler
 import com.habitvault.app.domain.repository.HabitRepository
+import com.habitvault.app.domain.usecase.AssignHabitToRoutineUseCase
 import com.habitvault.app.domain.usecase.BuildWidgetSnapshotUseCase
+import com.habitvault.app.domain.usecase.CompleteRoutineUseCase
 import com.habitvault.app.domain.usecase.DeleteCategoryUseCase
 import com.habitvault.app.domain.usecase.DeleteHabitUseCase
+import com.habitvault.app.domain.usecase.DeleteRoutineUseCase
 import com.habitvault.app.domain.usecase.ObserveAnalyticsUseCase
+import com.habitvault.app.domain.usecase.ObserveDailyPlannerUseCase
 import com.habitvault.app.domain.usecase.ObserveDashboardSummaryUseCase
-import com.habitvault.app.domain.usecase.ObserveHabitsUseCase
 import com.habitvault.app.domain.usecase.ObserveHabitsWithProgressUseCase
+import com.habitvault.app.domain.usecase.ObserveHabitsUseCase
 import com.habitvault.app.domain.usecase.ReorderCategoriesUseCase
+import com.habitvault.app.domain.usecase.ReorderHabitsInRoutineUseCase
+import com.habitvault.app.domain.usecase.ReorderRoutinesUseCase
 import com.habitvault.app.domain.usecase.SaveCategoryUseCase
 import com.habitvault.app.domain.usecase.SaveHabitUseCase
+import com.habitvault.app.domain.usecase.SaveRoutineUseCase
 import com.habitvault.app.domain.usecase.SetHabitArchivedUseCase
 import com.habitvault.app.domain.usecase.ToggleHabitCompletionUseCase
 import com.habitvault.app.domain.widget.HabitWidgetUpdater
@@ -128,5 +135,39 @@ class AppContainer(context: Context) {
 
     val reorderCategoriesUseCase: ReorderCategoriesUseCase by lazy {
         ReorderCategoriesUseCase(habitRepository)
+    }
+
+    val observeDailyPlannerUseCase: ObserveDailyPlannerUseCase by lazy {
+        ObserveDailyPlannerUseCase(habitRepository)
+    }
+
+    val saveRoutineUseCase: SaveRoutineUseCase by lazy {
+        SaveRoutineUseCase(habitRepository)
+    }
+
+    val deleteRoutineUseCase: DeleteRoutineUseCase by lazy {
+        DeleteRoutineUseCase(habitRepository)
+    }
+
+    val reorderRoutinesUseCase: ReorderRoutinesUseCase by lazy {
+        ReorderRoutinesUseCase(habitRepository)
+    }
+
+    val assignHabitToRoutineUseCase: AssignHabitToRoutineUseCase by lazy {
+        AssignHabitToRoutineUseCase(habitRepository)
+    }
+
+    val reorderHabitsInRoutineUseCase: ReorderHabitsInRoutineUseCase by lazy {
+        ReorderHabitsInRoutineUseCase(habitRepository)
+    }
+
+    val completeRoutineUseCase: CompleteRoutineUseCase by lazy {
+        CompleteRoutineUseCase(
+            habitRepository = habitRepository,
+            currentDateProvider = currentDateProvider,
+            onHabitCompletedToday = { habitId ->
+                HabitNotificationHelper.cancelHabitNotification(context, habitId)
+            }
+        )
     }
 }

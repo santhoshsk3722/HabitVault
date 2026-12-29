@@ -15,5 +15,8 @@ data class Habit(
     val reminderTime: LocalTime?,
     val startDate: LocalDate,
     val isArchived: Boolean,
-    val createdAtEpochMillis: Long
+    val createdAtEpochMillis: Long,
+    val routineId: Long? = null,
+    val routineName: String? = null,
+    val routineSortOrder: Int = 0
 )
