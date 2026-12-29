@@ -1,13 +1,16 @@
 package com.habitvault.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.lifecycleScope
 import com.habitvault.app.core.di.AppContainer
 import com.habitvault.app.data.reminder.AndroidHabitReminderScheduler
 import com.habitvault.app.data.update.ApkInstallerHelper
+import com.habitvault.app.data.update.UpdateNotificationHelper
 import com.habitvault.app.presentation.navigation.HabitVaultNavHost
 import com.habitvault.app.presentation.theme.HabitVaultTheme
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +19,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private lateinit var appContainer: AppContainer
     private var lastExactAlarmAllowed: Boolean = false
+    private val openSettingsRequest = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -23,13 +27,24 @@ class MainActivity : ComponentActivity() {
 
         appContainer = (application as HabitVaultApplication).container
         lastExactAlarmAllowed = AndroidHabitReminderScheduler.canScheduleExactAlarms(this)
+        openSettingsRequest.value = intent?.getBooleanExtra(UpdateNotificationHelper.EXTRA_OPEN_SETTINGS, false) == true
 
         setContent {
             HabitVaultTheme {
                 HabitVaultNavHost(
-                    appContainer = appContainer
+                    appContainer = appContainer,
+                    openSettingsRequested = openSettingsRequest.value,
+                    onOpenSettingsHandled = { openSettingsRequest.value = false }
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(UpdateNotificationHelper.EXTRA_OPEN_SETTINGS, false)) {
+            openSettingsRequest.value = true
         }
     }
 
@@ -50,7 +65,7 @@ class MainActivity : ComponentActivity() {
             ApkInstallerHelper.canRequestPackageInstalls(this)
         )
         lifecycleScope.launch(Dispatchers.IO) {
-            appContainer.appUpdateManager.checkIfDue()
+            appContainer.appUpdateManager.checkIfDue(autoDownload = true)
         }
     }
 }

@@ -14,7 +14,13 @@ class UpdateCheckWorker(
     override suspend fun doWork(): Result {
         val app = applicationContext as? HabitVaultApplication ?: return Result.failure()
         val manager = app.container.appUpdateManager
-        return when (val result = manager.checkForUpdates(isManual = false, showNotification = true)) {
+        return when (
+            val result = manager.checkForUpdates(
+                isManual = false,
+                showNotification = true,
+                autoDownload = true
+            )
+        ) {
             is ReleaseCheckResult.Failure -> {
                 if (result.isTransient && runAttemptCount < 2) Result.retry() else Result.success()
             }

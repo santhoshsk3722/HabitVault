@@ -14,7 +14,9 @@ import com.habitvault.app.domain.update.GitHubRelease
 
 object UpdateNotificationHelper {
     const val CHANNEL_ID = "app_updates"
+    const val EXTRA_OPEN_SETTINGS = "extra_open_settings"
     private const val NOTIFICATION_ID = 70_001
+    private const val PROGRESS_NOTIFICATION_ID = 70_002
 
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -30,19 +32,22 @@ object UpdateNotificationHelper {
         manager.createNotificationChannel(channel)
     }
 
-    fun showUpdateAvailableNotification(context: Context, release: GitHubRelease): Boolean {
-        ensureChannel(context)
-        if (!HabitNotificationHelper.hasNotificationPermission(context)) return false
-
+    private fun openSettingsPendingIntent(context: Context, requestCode: Int): PendingIntent {
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_SETTINGS, true)
         }
-        val contentIntent = PendingIntent.getActivity(
+        return PendingIntent.getActivity(
             context,
-            NOTIFICATION_ID,
+            requestCode,
             launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+    }
+
+    fun showUpdateAvailableNotification(context: Context, release: GitHubRelease): Boolean {
+        ensureChannel(context)
+        if (!HabitNotificationHelper.hasNotificationPermission(context)) return false
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notifications)
@@ -50,7 +55,7 @@ object UpdateNotificationHelper {
             .setContentText(context.getString(R.string.update_notification_body))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
-            .setContentIntent(contentIntent)
+            .setContentIntent(openSettingsPendingIntent(context, NOTIFICATION_ID))
             .build()
 
         return try {
@@ -61,7 +66,59 @@ object UpdateNotificationHelper {
         }
     }
 
+    fun showDownloadProgressNotification(context: Context, tagName: String, percent: Int): Boolean {
+        ensureChannel(context)
+        if (!HabitNotificationHelper.hasNotificationPermission(context)) return false
+
+        val clamped = percent.coerceIn(0, 100)
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notifications)
+            .setContentTitle(context.getString(R.string.update_downloading_notification_title, tagName))
+            .setContentText("$clamped%")
+            .setProgress(100, clamped, false)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(openSettingsPendingIntent(context, PROGRESS_NOTIFICATION_ID))
+            .build()
+
+        return try {
+            NotificationManagerCompat.from(context).notify(PROGRESS_NOTIFICATION_ID, notification)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    fun showUpdateReadyToInstallNotification(context: Context, tagName: String): Boolean {
+        cancelProgressNotification(context)
+        ensureChannel(context)
+        if (!HabitNotificationHelper.hasNotificationPermission(context)) return false
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notifications)
+            .setContentTitle(context.getString(R.string.update_ready_notification_title, tagName))
+            .setContentText(context.getString(R.string.update_ready_notification_body))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(openSettingsPendingIntent(context, NOTIFICATION_ID))
+            .build()
+
+        return try {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    fun cancelProgressNotification(context: Context) {
+        NotificationManagerCompat.from(context).cancel(PROGRESS_NOTIFICATION_ID)
+    }
+
     fun cancelUpdateNotification(context: Context) {
-        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        val manager = NotificationManagerCompat.from(context)
+        manager.cancel(NOTIFICATION_ID)
+        manager.cancel(PROGRESS_NOTIFICATION_ID)
     }
 }

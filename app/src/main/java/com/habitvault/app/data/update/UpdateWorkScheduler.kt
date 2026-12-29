@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit
 
 interface UpdateWorkScheduler {
     fun schedulePeriodicCheck()
+    fun enqueueCheckWhenConnected() = Unit
     fun enqueueDownload(release: GitHubRelease, replaceExisting: Boolean = false)
     fun cancelDownload()
 }
@@ -48,6 +49,24 @@ class WorkManagerUpdateScheduler(
         manager.enqueueUniquePeriodicWork(
             PERIODIC_CHECK_WORK_NAME,
             ExistingPeriodicWorkPolicy.KEEP,
+            request
+        )
+    }
+
+    override fun enqueueCheckWhenConnected() {
+        val manager = workManagerOrNull() ?: return
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+
+        val request = OneTimeWorkRequestBuilder<UpdateCheckWorker>()
+            .setConstraints(constraints)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
+            .build()
+
+        manager.enqueueUniqueWork(
+            CONNECTIVITY_CHECK_WORK_NAME,
+            ExistingWorkPolicy.KEEP,
             request
         )
     }
@@ -86,6 +105,7 @@ class WorkManagerUpdateScheduler(
 
     companion object {
         const val PERIODIC_CHECK_WORK_NAME = "habitvault_periodic_update_check"
+        const val CONNECTIVITY_CHECK_WORK_NAME = "habitvault_connectivity_update_check"
         const val DOWNLOAD_WORK_NAME = "habitvault_update_download"
 
         const val KEY_TAG_NAME = "tag_name"

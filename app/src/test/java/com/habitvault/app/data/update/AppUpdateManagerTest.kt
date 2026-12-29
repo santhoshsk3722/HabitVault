@@ -11,6 +11,7 @@ import com.habitvault.app.domain.update.GitHubRelease
 import com.habitvault.app.domain.update.GitHubReleaseAsset
 import com.habitvault.app.domain.update.ReleaseCheckResult
 import com.habitvault.app.domain.update.SemanticVersion
+import com.habitvault.app.domain.update.UpdateConstants
 import com.habitvault.app.domain.update.UpdateStatus
 import com.habitvault.app.domain.update.VerificationIntegrityMode
 import kotlinx.coroutines.async
@@ -74,10 +75,15 @@ private class FakeApkVerifier(
 
 private class FakeUpdateWorkScheduler : UpdateWorkScheduler {
     val periodicCount = AtomicInteger(0)
+    val connectivityCheckCount = AtomicInteger(0)
     val downloadCount = AtomicInteger(0)
 
     override fun schedulePeriodicCheck() {
         periodicCount.incrementAndGet()
+    }
+
+    override fun enqueueCheckWhenConnected() {
+        connectivityCheckCount.incrementAndGet()
     }
 
     override fun enqueueDownload(release: GitHubRelease, replaceExisting: Boolean) {
@@ -100,6 +106,7 @@ class AppUpdateManagerTest {
     private var installedVersion: Pair<String, Long> = "0.25" to 25_000L
     private var nowEpochMillis: Long = 1_000_000L
     private var notificationsShown = 0
+    private var readyNotificationsShown = 0
 
     @Before
     fun setUp() {
@@ -116,6 +123,7 @@ class AppUpdateManagerTest {
         installedVersion = "0.25" to 25_000L
         nowEpochMillis = 1_000_000L
         notificationsShown = 0
+        readyNotificationsShown = 0
     }
 
     @After
@@ -152,6 +160,10 @@ class AppUpdateManagerTest {
         installedVersionProvider = { installedVersion },
         notifyNewRelease = {
             notificationsShown++
+            true
+        },
+        notifyReadyToInstall = {
+            readyNotificationsShown++
             true
         },
         cancelUpdateNotification = {}
@@ -286,5 +298,68 @@ class AppUpdateManagerTest {
         assertEquals("v0.26", manager.state.value.justUpgradedToVersion)
         assertNull(prefsStore.downloadedApkPath)
         assertEquals(0, updatesDir.listFiles()?.size ?: 0)
+    }
+
+    @Test
+    fun autoDownloadsNewReleaseSkipsDismissedAndPreventsDuplicateDownloads() = runTest {
+        assertEquals(6L, UpdateConstants.PERIODIC_CHECK_HOURS)
+        val manager = createManager()
+        val release27 = sampleRelease("v0.27", 27)
+        client.checkHandler = { ReleaseCheckResult.UpdateAvailable(release27) }
+
+        // Background check with autoDownload = true enqueues download once.
+        manager.checkForUpdates(isManual = false, showNotification = true, autoDownload = true)
+        assertEquals(1, scheduler.downloadCount.get())
+
+        // Dismiss v0.27 -> subsequent automatic check does NOT re-enqueue download or re-notify.
+        manager.dismissAvailableUpdate()
+        manager.checkForUpdates(isManual = false, showNotification = true, autoDownload = true)
+        assertEquals(1, scheduler.downloadCount.get())
+        assertEquals(1, notificationsShown)
+
+        // Complete download and verify -> ready notification skipped while dismissed.
+        val downloadCalls = AtomicInteger(0)
+        client.downloadHandler = { asset, dir, _ ->
+            downloadCalls.incrementAndGet()
+            dir.mkdirs()
+            val f = File(dir, asset.name)
+            f.writeBytes(ByteArray(64) { 3 })
+            DownloadOutcome.Success(f)
+        }
+        val firstDownload = manager.performDownloadAndVerify(release27.tagName, release27.apkAsset)
+        assertTrue(firstDownload is DownloadWorkOutcome.ReadyToInstall)
+        assertEquals(1, downloadCalls.get())
+        assertEquals(0, readyNotificationsShown)
+
+        // Duplicate download request for same already-verified tag is skipped completely.
+        val duplicateDownload = manager.performDownloadAndVerify(release27.tagName, release27.apkAsset)
+        assertTrue(duplicateDownload is DownloadWorkOutcome.ReadyToInstall)
+        assertEquals(1, downloadCalls.get())
+
+        manager.startDownload()
+        assertEquals(1, scheduler.downloadCount.get())
+
+        // UpToDate cleans up obsolete downloaded APK files.
+        client.checkHandler = { ReleaseCheckResult.UpToDate("v0.27") }
+        manager.checkForUpdates(isManual = true)
+        assertNull(prefsStore.downloadedApkPath)
+        assertEquals(0, updatesDir.listFiles()?.size ?: 0)
+    }
+
+    @Test
+    fun offlineTransientCheckSchedulesConnectivityRetryAndReadyNotificationFiresWhenUndismissed() = runTest {
+        val manager = createManager()
+        client.checkHandler = { ReleaseCheckResult.Failure("Offline", isTransient = true) }
+
+        val offlineResult = manager.checkForUpdates(isManual = false, autoDownload = true)
+        assertTrue(offlineResult is ReleaseCheckResult.Failure)
+        assertEquals(1, scheduler.connectivityCheckCount.get())
+        assertEquals(0L, prefsStore.lastCheckEpochMillis)
+
+        // Undismissed verified download notifies user that update is ready to install.
+        val release27 = sampleRelease("v0.27", 27)
+        val outcome = manager.performDownloadAndVerify(release27.tagName, release27.apkAsset)
+        assertTrue(outcome is DownloadWorkOutcome.ReadyToInstall)
+        assertEquals(1, readyNotificationsShown)
     }
 }

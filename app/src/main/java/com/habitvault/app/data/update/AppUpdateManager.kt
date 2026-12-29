@@ -39,6 +39,9 @@ class AppUpdateManager(
     private val notifyNewRelease: (GitHubRelease) -> Boolean = { release ->
         UpdateNotificationHelper.showUpdateAvailableNotification(context, release)
     },
+    private val notifyReadyToInstall: (String) -> Boolean = { tagName ->
+        UpdateNotificationHelper.showUpdateReadyToInstallNotification(context, tagName)
+    },
     private val cancelUpdateNotification: () -> Unit = {
         UpdateNotificationHelper.cancelUpdateNotification(context)
     }
@@ -83,7 +86,10 @@ class AppUpdateManager(
                         status = UpdateStatus.READY_TO_INSTALL,
                         downloadedApkPath = savedFile.absolutePath,
                         downloadedVersionName = preferencesStore.downloadedVersionName ?: pendingTag,
-                        verificationMode = preferencesStore.verificationMode
+                        verificationMode = preferencesStore.verificationMode,
+                        statusMessage = pendingTag?.let { tag ->
+                            "HabitVault $tag is verified and ready to install."
+                        } ?: "Verified update is ready to install."
                     )
                 }
                 return
@@ -103,17 +109,18 @@ class AppUpdateManager(
         }
     }
 
-    suspend fun checkIfDue(): ReleaseCheckResult? {
+    suspend fun checkIfDue(autoDownload: Boolean = true): ReleaseCheckResult? {
         val elapsed = nowMillis() - preferencesStore.lastCheckEpochMillis
         if (preferencesStore.lastCheckEpochMillis > 0L && elapsed < UpdateConstants.FOREGROUND_CHECK_THROTTLE_MILLIS) {
             return null
         }
-        return checkForUpdates(isManual = false, showNotification = false)
+        return checkForUpdates(isManual = false, showNotification = false, autoDownload = autoDownload)
     }
 
     suspend fun checkForUpdates(
         isManual: Boolean,
-        showNotification: Boolean = false
+        showNotification: Boolean = false,
+        autoDownload: Boolean = false
     ): ReleaseCheckResult {
         if (!checkMutex.tryLock()) {
             return ReleaseCheckResult.NoInstallableRelease("Update check already in progress.")
@@ -171,16 +178,25 @@ class AppUpdateManager(
                             preferencesStore.lastNotifiedTagName = release.tagName
                         }
                     }
+
+                    if (autoDownload && !isDismissed && !alreadyReady) {
+                        workScheduler.enqueueDownload(release, replaceExisting = false)
+                    }
                 }
 
                 is ReleaseCheckResult.UpToDate -> {
                     val checkedAt = nowMillis()
                     preferencesStore.lastCheckEpochMillis = checkedAt
+                    cleanupAllUpdateFiles()
+                    preferencesStore.clearDownloadedApkInfo()
                     _state.update {
                         it.copy(
                             status = UpdateStatus.UP_TO_DATE,
                             availableRelease = null,
                             isPromptDismissed = false,
+                            downloadedApkPath = null,
+                            downloadedVersionName = null,
+                            verificationMode = null,
                             lastCheckEpochMillis = checkedAt,
                             errorMessage = null,
                             statusMessage = "You're on the latest version (v$installedName)."
@@ -214,6 +230,9 @@ class AppUpdateManager(
                 }
 
                 is ReleaseCheckResult.Failure -> {
+                    if (result.isTransient) {
+                        workScheduler.enqueueCheckWhenConnected()
+                    }
                     _state.update {
                         it.copy(
                             status = if (isManual) UpdateStatus.ERROR else it.status.takeUnless { s -> s == UpdateStatus.CHECKING } ?: UpdateStatus.IDLE,
@@ -243,6 +262,26 @@ class AppUpdateManager(
 
     fun startDownload() {
         val release = _state.value.availableRelease ?: return
+        val existingPath = preferencesStore.downloadedApkPath
+        val existingFile = existingPath?.let(::File)
+        if (preferencesStore.downloadedTagName == release.tagName &&
+            existingFile != null &&
+            existingFile.isFile &&
+            existingFile.length() == release.apkAsset.sizeBytes
+        ) {
+            _state.update {
+                it.copy(
+                    status = UpdateStatus.READY_TO_INSTALL,
+                    downloadedApkPath = existingFile.absolutePath,
+                    downloadedVersionName = preferencesStore.downloadedVersionName ?: release.tagName,
+                    verificationMode = preferencesStore.verificationMode,
+                    errorMessage = null,
+                    statusMessage = "HabitVault ${release.tagName} is already verified and ready to install."
+                )
+            }
+            return
+        }
+
         val replaceExisting = _state.value.status == UpdateStatus.ERROR
         _state.update {
             it.copy(
@@ -265,6 +304,26 @@ class AppUpdateManager(
             return DownloadWorkOutcome.TransientFailure("Another update download is already in progress.")
         }
         try {
+            // Avoid downloading the exact same verified version repeatedly.
+            val existingFile = preferencesStore.downloadedApkPath?.let(::File)
+            if (preferencesStore.downloadedTagName == tagName &&
+                existingFile != null &&
+                existingFile.isFile &&
+                (asset.sizeBytes <= 0L || existingFile.length() == asset.sizeBytes)
+            ) {
+                _state.update {
+                    it.copy(
+                        status = UpdateStatus.READY_TO_INSTALL,
+                        downloadedApkPath = existingFile.absolutePath,
+                        downloadedVersionName = preferencesStore.downloadedVersionName ?: tagName,
+                        verificationMode = preferencesStore.verificationMode,
+                        errorMessage = null,
+                        statusMessage = "Verified and ready to install."
+                    )
+                }
+                return DownloadWorkOutcome.ReadyToInstall(existingFile)
+            }
+
             cleanupOldUpdateFiles(keepFileName = null)
             preferencesStore.clearDownloadedApkInfo()
 
@@ -352,6 +411,9 @@ class AppUpdateManager(
                             errorMessage = null,
                             statusMessage = "Verified and ready to install."
                         )
+                    }
+                    if (preferencesStore.dismissedTagName != tagName) {
+                        notifyReadyToInstall(tagName)
                     }
                     DownloadWorkOutcome.ReadyToInstall(verification.file)
                 }

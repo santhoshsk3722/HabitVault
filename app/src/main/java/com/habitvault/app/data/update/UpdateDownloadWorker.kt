@@ -32,21 +32,38 @@ class UpdateDownloadWorker(
         )
 
         val canRetry = runAttemptCount < UpdateConstants.MAX_DOWNLOAD_RETRIES
+        var lastNotifiedBucket = -1
         val outcome = app.container.appUpdateManager.performDownloadAndVerify(
             tagName = tagName,
             asset = asset,
             onProgress = { percent ->
                 setProgressAsync(workDataOf(KEY_PROGRESS_PERCENT to percent))
+                val bucket = percent / 10
+                if (bucket != lastNotifiedBucket && percent < 100) {
+                    lastNotifiedBucket = bucket
+                    UpdateNotificationHelper.showDownloadProgressNotification(
+                        applicationContext,
+                        tagName,
+                        percent
+                    )
+                }
             },
             willRetryOnTransientError = canRetry
         )
 
         return when (outcome) {
-            is DownloadWorkOutcome.ReadyToInstall -> Result.success()
+            is DownloadWorkOutcome.ReadyToInstall -> {
+                UpdateNotificationHelper.cancelProgressNotification(applicationContext)
+                Result.success()
+            }
             is DownloadWorkOutcome.TransientFailure -> {
+                UpdateNotificationHelper.cancelProgressNotification(applicationContext)
                 if (canRetry) Result.retry() else Result.failure()
             }
-            is DownloadWorkOutcome.PermanentFailure -> Result.failure()
+            is DownloadWorkOutcome.PermanentFailure -> {
+                UpdateNotificationHelper.cancelProgressNotification(applicationContext)
+                Result.failure()
+            }
         }
     }
 

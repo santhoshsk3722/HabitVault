@@ -177,6 +177,12 @@
     <string name="update_notification_channel_description">Notifications when a new HabitVault release is available</string>
     <string name="update_notification_title">HabitVault %1$s is available</string>
     <string name="update_notification_body">Open Settings to review release notes and install the verified update.</string>
+    <string name="update_downloading_notification_title">Downloading HabitVault %1$s</string>
+    <string name="update_ready_notification_title">HabitVault %1$s is ready to install</string>
+    <string name="update_ready_notification_body">Verification passed. Tap to open Settings and confirm installation.</string>
+    <string name="update_apk_status_ready">Downloaded APK: Ready (%1$s)</string>
+    <string name="update_apk_status_none">Downloaded APK: None</string>
+    <string name="update_auto_check_note">Checks automatically every ~6 hours and when back online.</string>
 
     <string name="widget_description">View today\'s habits and mark them complete from your home screen.</string>
     <string name="widget_loading">Loading today\'s habits…</string>

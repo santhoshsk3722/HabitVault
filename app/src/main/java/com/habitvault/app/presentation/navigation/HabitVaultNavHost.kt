@@ -7,6 +7,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -48,11 +49,26 @@ private fun habitEditorRoute(habitId: Long? = null): String =
 @Composable
 fun HabitVaultNavHost(
     appContainer: AppContainer,
+    openSettingsRequested: Boolean = false,
+    onOpenSettingsHandled: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val navController = rememberNavController()
     val coroutineScope = rememberCoroutineScope()
     val backStackEntry by navController.currentBackStackEntryAsState()
+
+    LaunchedEffect(openSettingsRequested) {
+        if (openSettingsRequested) {
+            navController.navigate(HabitVaultDestination.SETTINGS.route) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+            onOpenSettingsHandled()
+        }
+    }
     val currentDestination = backStackEntry?.destination
     val showBottomBar = HabitVaultDestination.entries.any { destination ->
         currentDestination?.hierarchy?.any { it.route == destination.route } == true

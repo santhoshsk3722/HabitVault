@@ -459,6 +459,25 @@ private fun AppUpdateCard(
                 )
             }
 
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = if (updateState.downloadedApkPath != null) {
+                    stringResource(
+                        R.string.update_apk_status_ready,
+                        updateState.downloadedVersionName ?: updateState.availableRelease?.tagName.orEmpty()
+                    )
+                } else {
+                    stringResource(R.string.update_apk_status_none)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = stringResource(R.string.update_auto_check_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
             if (updateState.status == UpdateStatus.DOWNLOADING || updateState.status == UpdateStatus.VERIFYING) {
                 Spacer(modifier = Modifier.height(10.dp))
                 LinearProgressIndicator(
