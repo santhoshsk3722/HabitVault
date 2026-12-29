@@ -1,3 +1,4 @@
+import org.gradle.api.GradleException
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -8,6 +9,52 @@ plugins {
     alias(libs.plugins.room)
 }
 
+fun resolveVersionFromTag(rawTag: String?): Pair<Int, String> {
+    val trimmed = rawTag?.trim().orEmpty()
+    if (trimmed.isEmpty()) {
+        return 1 to "0.1.0-dev"
+    }
+    val match = Regex("^v?(\\d+)\\.(\\d+)(?:\\.(\\d+))?$").matchEntire(trimmed)
+        ?: throw GradleException(
+            "Invalid VERSION_NAME '$trimmed'. Expected format: v<major>.<minor>[.<patch>] (e.g. v0.22 or v1.0.3)."
+        )
+    val major = match.groupValues[1].toInt()
+    val minor = match.groupValues[2].toInt()
+    val patch = match.groupValues[3].takeIf { it.isNotEmpty() }?.toInt() ?: 0
+    if (minor >= 1000 || patch >= 1000) {
+        throw GradleException(
+            "Version segments minor ($minor) and patch ($patch) must be < 1000 to avoid versionCode overflow."
+        )
+    }
+    val code = Math.addExact(
+        Math.addExact(Math.multiplyExact(major, 1_000_000), Math.multiplyExact(minor, 1_000)),
+        patch
+    )
+    if (code <= 0) {
+        throw GradleException("Computed versionCode ($code) must be > 0.")
+    }
+    val name = trimmed.removePrefix("v")
+    return code to name
+}
+
+val (resolvedVersionCode, resolvedVersionName) = resolveVersionFromTag(
+    System.getenv("VERSION_NAME") ?: (project.findProperty("versionName") as? String)
+)
+
+val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+val releaseKeystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+
+val missingReleaseSigningVars = buildList {
+    if (releaseKeystorePath == null) add("ANDROID_KEYSTORE_PATH")
+    if (releaseKeystorePassword == null) add("ANDROID_KEYSTORE_PASSWORD")
+    if (releaseKeyAlias == null) add("ANDROID_KEY_ALIAS")
+    if (releaseKeyPassword == null) add("ANDROID_KEY_PASSWORD")
+}
+val releaseKeystoreFile = releaseKeystorePath?.let(::file)
+val hasReleaseSigning = missingReleaseSigningVars.isEmpty() && releaseKeystoreFile?.isFile == true
+
 android {
     namespace = "com.habitvault.app"
     compileSdk = 36
@@ -16,10 +63,21 @@ android {
         applicationId = "com.habitvault.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseKeystoreFile
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
@@ -29,6 +87,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
@@ -55,6 +116,34 @@ android {
 
     sourceSets {
         getByName("androidTest").assets.srcDir("$projectDir/schemas")
+    }
+}
+
+val releaseTaskPaths = setOf(
+    ":app:preReleaseBuild",
+    ":app:validateSigningRelease",
+    ":app:packageRelease",
+    ":app:assembleRelease",
+    ":app:bundleRelease",
+    ":app:signReleaseBundle"
+)
+
+gradle.taskGraph.whenReady {
+    val buildsRelease = allTasks.any { task ->
+        task.path in releaseTaskPaths || task.name.equals("assembleRelease", ignoreCase = true)
+    }
+    if (buildsRelease) {
+        if (missingReleaseSigningVars.isNotEmpty()) {
+            throw GradleException(
+                "Release signing is required. Missing environment variable(s): " +
+                    missingReleaseSigningVars.joinToString(", ")
+            )
+        }
+        if (releaseKeystoreFile == null || !releaseKeystoreFile.isFile) {
+            throw GradleException(
+                "Release keystore file not found at path specified by ANDROID_KEYSTORE_PATH."
+            )
+        }
     }
 }
 

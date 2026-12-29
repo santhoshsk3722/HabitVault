@@ -10,3 +10,9 @@
 .cxx/
 *.keystore
 *.jks
+*.p12
+*.pfx
+*.pem
+*.b64
+/keystore.properties
+/signing.properties

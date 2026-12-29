@@ -49,6 +49,9 @@ interface HabitCategoryDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(categories: List<HabitCategoryEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAllStrict(categories: List<HabitCategoryEntity>)
+
     @Update
     suspend fun update(category: HabitCategoryEntity): Int
 
@@ -57,4 +60,7 @@ interface HabitCategoryDao {
 
     @Query("DELETE FROM habit_categories WHERE id = :categoryId")
     suspend fun deleteById(categoryId: Long): Int
+
+    @Query("DELETE FROM habit_categories")
+    suspend fun deleteAll()
 }

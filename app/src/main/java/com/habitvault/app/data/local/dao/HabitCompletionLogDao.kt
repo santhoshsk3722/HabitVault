@@ -12,6 +12,9 @@ interface HabitCompletionLogDao {
     @Query("SELECT * FROM habit_completion_logs ORDER BY date_epoch_day DESC")
     fun observeAllLogs(): Flow<List<HabitCompletionLogEntity>>
 
+    @Query("SELECT * FROM habit_completion_logs ORDER BY id ASC")
+    suspend fun getAllLogs(): List<HabitCompletionLogEntity>
+
     @Query("SELECT * FROM habit_completion_logs WHERE habit_id = :habitId ORDER BY date_epoch_day DESC")
     fun observeLogsForHabit(habitId: Long): Flow<List<HabitCompletionLogEntity>>
 
@@ -26,8 +29,14 @@ interface HabitCompletionLogDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIgnoreDuplicate(log: HabitCompletionLogEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(logs: List<HabitCompletionLogEntity>)
+
     @Query(
         "DELETE FROM habit_completion_logs WHERE habit_id = :habitId AND date_epoch_day = :dateEpochDay"
     )
     suspend fun deleteForHabitAndDate(habitId: Long, dateEpochDay: Long): Int
+
+    @Query("DELETE FROM habit_completion_logs")
+    suspend fun deleteAll()
 }

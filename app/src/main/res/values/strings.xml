@@ -19,6 +19,8 @@
     <string name="action_today">Today</string>
     <string name="action_manage">Manage</string>
     <string name="action_open_notification_settings">Open notification settings</string>
+    <string name="action_allow_exact_alarms">Allow exact alarms</string>
+    <string name="action_use_flexible_timing">Use flexible timing</string>
 
     <string name="dashboard_progress_title">Today\'s progress</string>
     <string name="dashboard_progress_fraction">%1$d of %2$d completed</string>
@@ -61,7 +63,10 @@
     <string name="editor_label_start_date">Start date</string>
     <string name="editor_label_reminder">Reminder time</string>
     <string name="editor_reminder_toggle">Schedule reminder notification</string>
-    <string name="editor_reminder_note">Scheduled with Android AlarmManager. Delivery timing can vary slightly under battery optimization or Doze mode.</string>
+    <string name="editor_reminder_exact_enabled_note">Exact reminder timing is allowed. Android Doze or OEM battery restrictions can still affect delivery if the app is put to sleep.</string>
+    <string name="editor_exact_alarm_fallback_note">Using flexible timing because exact-alarm access is off. Battery optimization may delay reminders by a few minutes.</string>
+    <string name="exact_alarm_dialog_title">Allow exact reminder alarms?</string>
+    <string name="exact_alarm_dialog_body">To deliver habit reminders on time instead of delaying them for battery optimization, allow \"Alarms &amp; reminders\" for HabitVault in system settings. If you decline, reminders will still be scheduled with flexible timing.</string>
     <string name="editor_reminder_permission_needed">Allow notifications so scheduled reminders can appear.</string>
     <string name="editor_reminder_permission_denied">Notifications are disabled. Enable them in system settings to receive reminders.</string>
     <string name="editor_untitled_habit">this habit</string>
@@ -93,6 +98,13 @@
     <string name="cd_move_down">Move down</string>
 
     <string name="settings_categories_subtitle">Create, edit, reorder, or remove unused categories</string>
+    <string name="backup_section_title">Local backup &amp; restore</string>
+    <string name="backup_section_body">Export habits, categories, archived items, completion history, and reminder preferences to a local JSON file. Nothing is uploaded.</string>
+    <string name="action_export_backup">Export</string>
+    <string name="action_restore_backup">Restore</string>
+    <string name="action_restore_confirm">Replace &amp; restore</string>
+    <string name="restore_dialog_title">Restore backup?</string>
+    <string name="restore_dialog_body">This will replace your current local data with:\n• %1$d category(ies)\n• %2$d habit(s) (%3$d archived)\n• %4$d completion log(s)\n• Exported: %5$s\n\nExisting reminder alarms will be cancelled and restored reminders rescheduled.</string>
     <string name="settings_placeholder_title">More settings</string>
-    <string name="settings_placeholder_body">Theme overrides and local backup options will be added in a future milestone.</string>
+    <string name="settings_placeholder_body">Theme overrides will be added in a future milestone.</string>
 </resources>

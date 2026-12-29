@@ -16,13 +16,38 @@ class ReminderDeduplicationStore(context: Context) {
         prefs.edit().putLong(keyFor(habitId), date.toEpochDay()).apply()
     }
 
+    fun getHabitIdsSentForDate(date: LocalDate): Set<Long> {
+        val targetEpochDay = date.toEpochDay()
+        val result = mutableSetOf<Long>()
+        for ((key, value) in prefs.all) {
+            if (key.startsWith(KEY_PREFIX) && value is Long && value == targetEpochDay) {
+                key.removePrefix(KEY_PREFIX).toLongOrNull()?.let(result::add)
+            }
+        }
+        return result
+    }
+
+    fun replaceAllForDate(date: LocalDate, habitIds: Set<Long>) {
+        val editor = prefs.edit().clear()
+        val epochDay = date.toEpochDay()
+        for (habitId in habitIds) {
+            editor.putLong(keyFor(habitId), epochDay)
+        }
+        editor.apply()
+    }
+
     fun clear(habitId: Long) {
         prefs.edit().remove(keyFor(habitId)).apply()
     }
 
-    private fun keyFor(habitId: Long): String = "last_sent_$habitId"
+    fun clearAll() {
+        prefs.edit().clear().apply()
+    }
+
+    private fun keyFor(habitId: Long): String = "$KEY_PREFIX$habitId"
 
     companion object {
         private const val PREFS_NAME = "habit_reminder_dedup"
+        private const val KEY_PREFIX = "last_sent_"
     }
 }

@@ -33,15 +33,24 @@ interface HabitDao {
     )
     fun observeHabitWithCategoryById(habitId: Long): Flow<HabitWithCategory?>
 
+    @Query("SELECT * FROM habits ORDER BY id ASC")
+    suspend fun getAllHabits(): List<HabitEntity>
+
     @Query("SELECT * FROM habits WHERE id = :habitId LIMIT 1")
     suspend fun getById(habitId: Long): HabitEntity?
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(habit: HabitEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(habits: List<HabitEntity>)
+
     @Update
     suspend fun update(habit: HabitEntity): Int
 
     @Query("DELETE FROM habits WHERE id = :habitId")
     suspend fun deleteById(habitId: Long): Int
+
+    @Query("DELETE FROM habits")
+    suspend fun deleteAll()
 }

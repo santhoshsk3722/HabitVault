@@ -78,3 +78,66 @@ C:\Android\platform-tools\adb.exe shell am start -n com.habitvault.app/.MainActi
 - Core KTX: `1.17.0`
 - Activity Compose: `1.11.0`
 - Kotlinx Coroutines Android: `1.10.2`
+
+## Publishing a Signed Release (GitHub Actions)
+
+The workflow [android-release.yml](.github/workflows/android-release.yml) automatically validates the version tag, runs unit tests, builds a **signed release APK**, verifies its signature with `apksigner`, and publishes it as a GitHub Release asset whenever a tag matching `v*` is pushed.
+
+### Required GitHub Actions Secrets
+
+Configure these under **Settings → Secrets and variables → Actions → Repository secrets** for `santhoshsk3722/HabitVault`:
+
+| Secret Name | Value |
+| :--- | :--- |
+| `ANDROID_KEYSTORE_BASE64` | Base64-encoded contents of `D:\Secrets\HabitVault\habitvault-release.jks` |
+| `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
+| `ANDROID_KEY_ALIAS` | `habitvault` |
+| `ANDROID_KEY_PASSWORD` | Key password |
+
+Never commit the `.jks` keystore, Base64 exports, or passwords to the repository. Keep an offline encrypted backup of the keystore and passwords — losing them prevents in-place updates on existing devices.
+
+### One-Time Base64 Copy (PowerShell)
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("D:\Secrets\HabitVault\habitvault-release.jks")) | Set-Clipboard
+```
+
+Paste into `ANDROID_KEYSTORE_BASE64` on GitHub, then clear your clipboard:
+
+```powershell
+Set-Clipboard -Value ""
+```
+
+### Local Signed Release Build (Optional)
+
+Set the four environment variables in your current PowerShell session (avoid writing passwords to files) and run:
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot"
+$env:ANDROID_HOME = "C:\Android"
+$env:ANDROID_KEYSTORE_PATH = "D:\Secrets\HabitVault\habitvault-release.jks"
+$env:ANDROID_KEY_ALIAS = "habitvault"
+# Set $env:ANDROID_KEYSTORE_PASSWORD and $env:ANDROID_KEY_PASSWORD securely in your shell
+.\gradlew.bat assembleRelease --no-daemon
+```
+
+> Release builds fail immediately if any of the four signing variables or the keystore file is missing. Normal local `assembleDebug` and `testDebugUnitTest` builds do not require signing credentials.
+
+### Publishing a Version Tag
+
+1. Ensure your changes are committed and pushed to `main`.
+2. Create and push a SemVer tag matching `v<major>.<minor>[.<patch>]` (for example, `v0.22`):
+
+```powershell
+git tag v0.22
+git push origin v0.22
+```
+
+3. GitHub Actions will:
+   - Validate the tag format and confirm the derived `versionCode` (`major * 1_000_000 + minor * 1_000 + patch`) is strictly greater than all previously published releases.
+   - Decode `ANDROID_KEYSTORE_BASE64` into a temporary file under `$RUNNER_TEMP` and remove it in an `if: always()` cleanup step.
+   - Run `./gradlew testDebugUnitTest assembleRelease --no-daemon`.
+   - Verify the APK signature with `apksigner verify --print-certs`.
+   - Rename `app-release.apk` to `HabitVault-<tag>.apk` (e.g., `HabitVault-v0.22.apk`) and publish it to GitHub Releases.
+
+> **Transitioning from a local debug APK:** Android rejects installing a release-signed APK over a debug-signed install. Before switching on a device with existing habits, export a backup via **Settings → Local backup & restore → Export**, uninstall the debug app, install the signed release APK, and restore the JSON backup.

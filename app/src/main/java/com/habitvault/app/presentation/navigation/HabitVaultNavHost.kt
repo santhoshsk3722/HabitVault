@@ -8,7 +8,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,6 +34,7 @@ import com.habitvault.app.presentation.editor.HabitEditorViewModel
 import com.habitvault.app.presentation.habits.HabitsScreen
 import com.habitvault.app.presentation.habits.HabitsViewModel
 import com.habitvault.app.presentation.settings.SettingsPlaceholderScreen
+import com.habitvault.app.presentation.settings.SettingsViewModel
 
 private const val HABIT_EDITOR_ARG_ID = "habitId"
 private const val HABIT_EDITOR_ROUTE = "habit_editor?$HABIT_EDITOR_ARG_ID={$HABIT_EDITOR_ARG_ID}"
@@ -45,6 +49,7 @@ fun HabitVaultNavHost(
     modifier: Modifier = Modifier
 ) {
     val navController = rememberNavController()
+    val coroutineScope = rememberCoroutineScope()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val showBottomBar = HabitVaultDestination.entries.any { destination ->
@@ -134,8 +139,19 @@ fun HabitVaultNavHost(
             }
 
             composable(HabitVaultDestination.SETTINGS.route) {
+                val viewModel: SettingsViewModel = viewModel(
+                    factory = SettingsViewModel.Factory(appContainer.localBackupManager)
+                )
+                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
                 SettingsPlaceholderScreen(
-                    onManageCategories = { navController.navigate(CATEGORIES_ROUTE) }
+                    uiState = uiState,
+                    suggestedBackupFileName = viewModel.suggestedBackupFileName(),
+                    onManageCategories = { navController.navigate(CATEGORIES_ROUTE) },
+                    onExportBackup = viewModel::exportBackup,
+                    onImportBackupSelected = viewModel::inspectBackupForRestore,
+                    onConfirmRestore = viewModel::confirmRestore,
+                    onDismissRestore = viewModel::dismissRestoreDialog,
+                    onFeedbackShown = viewModel::consumeFeedback
                 )
             }
 
@@ -178,6 +194,12 @@ fun HabitVaultNavHost(
                     onConfirmDelete = viewModel::confirmDelete,
                     onDismissDelete = viewModel::dismissDeleteDialog,
                     onManageCategories = { navController.navigate(CATEGORIES_ROUTE) },
+                    onRescheduleReminders = {
+                        coroutineScope.launch(Dispatchers.IO) {
+                            val activeHabits = appContainer.habitRepository.getActiveHabitsSnapshot()
+                            appContainer.reminderScheduler.rescheduleAll(activeHabits)
+                        }
+                    },
                     onFinished = { navController.popBackStack() }
                 )
             }

@@ -31,11 +31,15 @@ class ReminderRescheduleReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        private val SUPPORTED_ACTIONS = setOf(
+        const val ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED =
+            "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
+
+        val SUPPORTED_ACTIONS: Set<String> = setOf(
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
             Intent.ACTION_TIMEZONE_CHANGED,
-            Intent.ACTION_TIME_CHANGED
+            Intent.ACTION_TIME_CHANGED,
+            ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
         )
     }
 }

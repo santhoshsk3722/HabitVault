@@ -1,6 +1,7 @@
 package com.habitvault.app.core.di
 
 import android.content.Context
+import com.habitvault.app.data.backup.LocalBackupManager
 import com.habitvault.app.data.local.HabitVaultDatabase
 import com.habitvault.app.data.reminder.AndroidHabitReminderScheduler
 import com.habitvault.app.data.repository.HabitRepositoryImpl
@@ -32,6 +33,16 @@ class AppContainer(context: Context) {
 
     val habitRepository: HabitRepository by lazy {
         HabitRepositoryImpl(database)
+    }
+
+    val localBackupManager: LocalBackupManager by lazy {
+        LocalBackupManager(
+            context = context,
+            database = database,
+            habitRepository = habitRepository,
+            reminderScheduler = reminderScheduler,
+            currentDateProvider = currentDateProvider
+        )
     }
 
     val observeHabitsUseCase: ObserveHabitsUseCase by lazy {

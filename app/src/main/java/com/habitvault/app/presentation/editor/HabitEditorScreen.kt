@@ -1,11 +1,13 @@
 package com.habitvault.app.presentation.editor
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -68,7 +70,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.habitvault.app.R
+import com.habitvault.app.data.reminder.AndroidHabitReminderScheduler
+import com.habitvault.app.data.reminder.ExactAlarmPromptStore
 import com.habitvault.app.data.reminder.HabitNotificationHelper
 import com.habitvault.app.domain.model.HabitColor
 import com.habitvault.app.domain.model.HabitFrequencyType
@@ -108,14 +115,24 @@ fun HabitEditorScreen(
     onConfirmDelete: () -> Unit,
     onDismissDelete: () -> Unit,
     onManageCategories: () -> Unit,
+    onRescheduleReminders: () -> Unit = {},
     onFinished: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val promptStore = remember(context) { ExactAlarmPromptStore(context) }
+
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
+    var showExactAlarmDialog by remember { mutableStateOf(false) }
+    var saveAfterExactAlarmChoice by remember { mutableStateOf(false) }
+    var waitingForExactAlarmSettings by remember { mutableStateOf(false) }
     var hasNotificationPermission by remember {
         mutableStateOf(HabitNotificationHelper.hasNotificationPermission(context))
+    }
+    var hasExactAlarmPermission by remember {
+        mutableStateOf(AndroidHabitReminderScheduler.canScheduleExactAlarms(context))
     }
     var permissionDeniedOnce by remember { mutableStateOf(false) }
 
@@ -124,6 +141,35 @@ fun HabitEditorScreen(
     ) { granted ->
         hasNotificationPermission = granted
         permissionDeniedOnce = !granted
+    }
+
+    fun openExactAlarmSettings() {
+        promptStore.markPrompted()
+        waitingForExactAlarmSettings = true
+        try {
+            context.startActivity(
+                AndroidHabitReminderScheduler.createExactAlarmSettingsIntent(context)
+            )
+        } catch (_: ActivityNotFoundException) {
+            waitingForExactAlarmSettings = false
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotificationPermission = HabitNotificationHelper.hasNotificationPermission(context)
+                val exactNow = AndroidHabitReminderScheduler.canScheduleExactAlarms(context)
+                val newlyGranted = exactNow && !hasExactAlarmPermission
+                hasExactAlarmPermission = exactNow
+                if (newlyGranted || waitingForExactAlarmSettings) {
+                    waitingForExactAlarmSettings = false
+                    onRescheduleReminders()
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(uiState.finished) {
@@ -511,13 +557,23 @@ fun HabitEditorScreen(
                                 checked = uiState.reminderEnabled,
                                 onCheckedChange = { enabled ->
                                     onReminderEnabledChange(enabled)
-                                    if (enabled &&
-                                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                        !HabitNotificationHelper.hasNotificationPermission(context)
-                                    ) {
-                                        notificationPermissionLauncher.launch(
-                                            Manifest.permission.POST_NOTIFICATIONS
-                                        )
+                                    if (enabled) {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                            !HabitNotificationHelper.hasNotificationPermission(context)
+                                        ) {
+                                            notificationPermissionLauncher.launch(
+                                                Manifest.permission.POST_NOTIFICATIONS
+                                            )
+                                        }
+                                        val exactNow = AndroidHabitReminderScheduler.canScheduleExactAlarms(context)
+                                        hasExactAlarmPermission = exactNow
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                                            !exactNow &&
+                                            !promptStore.hasPrompted()
+                                        ) {
+                                            saveAfterExactAlarmChoice = false
+                                            showExactAlarmDialog = true
+                                        }
                                     }
                                 }
                             )
@@ -574,9 +630,23 @@ fun HabitEditorScreen(
                                 ) {
                                     Text(text = stringResource(R.string.action_open_notification_settings))
                                 }
+                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                                !hasExactAlarmPermission
+                            ) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = stringResource(R.string.editor_exact_alarm_fallback_note),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                TextButton(
+                                    onClick = { openExactAlarmSettings() }
+                                ) {
+                                    Text(text = stringResource(R.string.action_allow_exact_alarms))
+                                }
                             } else {
                                 Text(
-                                    text = stringResource(R.string.editor_reminder_note),
+                                    text = stringResource(R.string.editor_reminder_exact_enabled_note),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -600,7 +670,20 @@ fun HabitEditorScreen(
                     Text(text = stringResource(R.string.action_cancel))
                 }
                 Button(
-                    onClick = onSave,
+                    onClick = {
+                        val exactNow = AndroidHabitReminderScheduler.canScheduleExactAlarms(context)
+                        hasExactAlarmPermission = exactNow
+                        if (uiState.reminderEnabled &&
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                            !exactNow &&
+                            !promptStore.hasPrompted()
+                        ) {
+                            saveAfterExactAlarmChoice = true
+                            showExactAlarmDialog = true
+                        } else {
+                            onSave()
+                        }
+                    },
                     enabled = !uiState.isSaving,
                     modifier = Modifier.weight(1f)
                 ) {
@@ -675,6 +758,46 @@ fun HabitEditorScreen(
             dismissButton = {
                 TextButton(onClick = { showTimePicker = false }) {
                     Text(text = stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
+    if (showExactAlarmDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                promptStore.markPrompted()
+                val shouldSave = saveAfterExactAlarmChoice
+                saveAfterExactAlarmChoice = false
+                showExactAlarmDialog = false
+                if (shouldSave) onSave()
+            },
+            title = { Text(text = stringResource(R.string.exact_alarm_dialog_title)) },
+            text = { Text(text = stringResource(R.string.exact_alarm_dialog_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val shouldSave = saveAfterExactAlarmChoice
+                        saveAfterExactAlarmChoice = false
+                        showExactAlarmDialog = false
+                        openExactAlarmSettings()
+                        if (shouldSave) onSave()
+                    }
+                ) {
+                    Text(text = stringResource(R.string.action_allow_exact_alarms))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        promptStore.markPrompted()
+                        val shouldSave = saveAfterExactAlarmChoice
+                        saveAfterExactAlarmChoice = false
+                        showExactAlarmDialog = false
+                        if (shouldSave) onSave()
+                    }
+                ) {
+                    Text(text = stringResource(R.string.action_use_flexible_timing))
                 }
             }
         )
