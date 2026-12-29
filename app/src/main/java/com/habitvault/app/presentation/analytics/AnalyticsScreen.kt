@@ -1,6 +1,6 @@
 package com.habitvault.app.presentation.analytics
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -52,7 +52,10 @@ import com.habitvault.app.domain.model.HabitAnalytics
 import com.habitvault.app.domain.model.HabitFrequencyType
 import com.habitvault.app.presentation.common.AnimatedHabitProgressBar
 import com.habitvault.app.presentation.common.AnimatedPercentText
+import com.habitvault.app.presentation.common.AnimatedProgressRing
+import com.habitvault.app.presentation.common.AnimatedSection
 import com.habitvault.app.presentation.common.HabitIconBadge
+import com.habitvault.app.presentation.common.ModernEmptyState
 import com.habitvault.app.presentation.common.StreakStatChip
 import com.habitvault.app.presentation.common.WeeklyHistoryStrip
 import com.habitvault.app.presentation.common.toAccentColor
@@ -195,27 +198,12 @@ fun AnalyticsScreen(
 
                     if (overview.habitAnalytics.isEmpty()) {
                         item(key = "empty") {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(18.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+                            AnimatedSection(index = 1) {
+                                ModernEmptyState(
+                                    iconRes = R.drawable.ic_nav_analytics,
+                                    title = stringResource(R.string.analytics_empty_title),
+                                    body = stringResource(R.string.analytics_empty_body)
                                 )
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(20.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.analytics_empty_title),
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.analytics_empty_body),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
                             }
                         }
                     } else {
@@ -342,25 +330,39 @@ private fun PeriodNavigatorBar(
 @Composable
 private fun AnalyticsOverviewCard(overview: AnalyticsOverview) {
     val targetFraction = ((overview.periodCompletionPercent ?: 0) / 100f).coerceIn(0f, 1f)
+    val includesFutureDays = overview.periodEnd.isAfter(overview.today)
 
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-        )
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        tonalElevation = 2.dp
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                AnimatedProgressRing(
+                    progressFraction = targetFraction,
+                    percent = overview.periodCompletionPercent,
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f),
+                    size = 86.dp,
+                    strokeWidth = 9.dp,
+                    subtitle = if (overview.totalPeriodExpected > 0) {
+                        "${overview.totalPeriodCompletions}/${overview.totalPeriodExpected}"
+                    } else {
+                        null
+                    }
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = stringResource(R.string.analytics_completion_rate_title),
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = stringResource(
@@ -369,36 +371,22 @@ private fun AnalyticsOverviewCard(overview: AnalyticsOverview) {
                             overview.totalPeriodExpected
                         ),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-                val pct = overview.periodCompletionPercent
-                if (pct != null) {
-                    AnimatedPercentText(
-                        percent = pct,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                } else {
-                    Text(
-                        text = formatPercent(null),
-                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    if (includesFutureDays) {
+                        Text(
+                            text = "Current period — upcoming days are excluded",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            AnimatedHabitProgressBar(
-                progressFraction = targetFraction,
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
-                height = 10.dp
-            )
 
             Spacer(modifier = Modifier.height(14.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OverviewMetricTile(
                     label = stringResource(R.string.analytics_consistency_30d_label),
@@ -428,19 +416,25 @@ private fun OverviewMetricTile(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum"
+                ),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

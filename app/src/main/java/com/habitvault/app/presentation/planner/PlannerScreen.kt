@@ -1,7 +1,13 @@
 package com.habitvault.app.presentation.planner
 
 import android.app.TimePickerDialog
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,7 +55,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,9 +80,12 @@ import com.habitvault.app.domain.model.HabitWithProgress
 import com.habitvault.app.domain.model.RoutineTemplate
 import com.habitvault.app.presentation.common.AnimatedHabitProgressBar
 import com.habitvault.app.presentation.common.AnimatedPercentText
+import com.habitvault.app.presentation.common.AnimatedProgressRing
 import com.habitvault.app.presentation.common.CompletionToggleButton
 import com.habitvault.app.presentation.common.HabitIconBadge
 import com.habitvault.app.presentation.common.MeasurableProgressInline
+import com.habitvault.app.presentation.common.ModernEmptyState
+import com.habitvault.app.presentation.common.MotionSpec
 import com.habitvault.app.presentation.common.ProgressEntryDialog
 import com.habitvault.app.presentation.common.toAccentColor
 import com.habitvault.app.presentation.common.toDisplayTime
@@ -256,28 +267,13 @@ fun PlannerScreen(
 
                         if (snapshot.routineGroups.isEmpty()) {
                             item(key = "empty_routines") {
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(18.dp),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                                    )
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(18.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.planner_empty_routines_title),
-                                            style = MaterialTheme.typography.titleMedium
-                                        )
-                                        Text(
-                                            text = stringResource(R.string.planner_empty_routines_body),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
+                                ModernEmptyState(
+                                    iconRes = R.drawable.ic_nav_planner,
+                                    title = stringResource(R.string.planner_empty_routines_title),
+                                    body = stringResource(R.string.planner_empty_routines_body),
+                                    actionLabel = stringResource(R.string.planner_action_add_routine),
+                                    onAction = onAddRoutine
+                                )
                             }
                         }
 
@@ -432,49 +428,73 @@ fun PlannerScreen(
 @Composable
 private fun PlannerSummaryCard(snapshot: DailyPlannerSnapshot) {
     val targetFraction = (snapshot.summary.completionPercent / 100f).coerceIn(0f, 1f)
+    val allDone = snapshot.remainingScheduledCount == 0 && snapshot.summary.scheduledTodayCount > 0
 
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-        )
+        shape = RoundedCornerShape(22.dp),
+        color = if (allDone) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (allDone) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            }
+        ),
+        tonalElevation = 2.dp
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "${snapshot.summary.completedTodayCount}/${snapshot.summary.scheduledTodayCount} completed",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Text(
-                        text = if (snapshot.remainingScheduledCount == 0 && snapshot.summary.scheduledTodayCount > 0) {
-                            stringResource(R.string.planner_summary_done_all)
-                        } else {
-                            stringResource(R.string.planner_summary_remaining, snapshot.remainingScheduledCount)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                    )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            AnimatedProgressRing(
+                progressFraction = targetFraction,
+                percent = if (snapshot.summary.scheduledTodayCount > 0) snapshot.summary.completionPercent else null,
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f),
+                size = 76.dp,
+                strokeWidth = 8.dp,
+                subtitle = if (snapshot.summary.scheduledTodayCount > 0) {
+                    "${snapshot.summary.completedTodayCount}/${snapshot.summary.scheduledTodayCount}"
+                } else {
+                    null
                 }
-                AnimatedPercentText(
-                    percent = snapshot.summary.completionPercent,
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = if (allDone) {
+                        stringResource(R.string.planner_summary_done_all)
+                    } else {
+                        "${snapshot.summary.completedTodayCount} of ${snapshot.summary.scheduledTodayCount} completed"
+                    },
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = if (allDone) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    }
+                )
+                Text(
+                    text = stringResource(R.string.planner_summary_remaining, snapshot.remainingScheduledCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                AnimatedHabitProgressBar(
+                    progressFraction = targetFraction,
                     color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+                    trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f),
+                    height = 6.dp
                 )
             }
-            Spacer(modifier = Modifier.height(10.dp))
-            AnimatedHabitProgressBar(
-                progressFraction = targetFraction,
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
-                height = 8.dp
-            )
         }
     }
 }
@@ -538,23 +558,37 @@ private fun RoutineGroupCard(
     val routine = group.routine
     val title = routine?.name ?: stringResource(R.string.planner_unassigned_title)
     val accent = routine?.color?.toAccentColor() ?: MaterialTheme.colorScheme.primary
+    // Start empty routine cards collapsed so the planner stays compact and scannable.
+    var expanded by remember(routine?.id ?: -1L, group.habits.isEmpty()) {
+        mutableStateOf(group.habits.isNotEmpty() || group.isCurrent)
+    }
 
-    Card(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .animateContentSize(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+            .animateContentSize(MotionSpec.softSpring()),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (group.isCurrent) {
+                accent.copy(alpha = 0.5f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            }
         )
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { expanded = !expanded }
+                    .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (routine != null) {
-                    HabitIconBadge(icon = routine.icon, color = routine.color, size = 36.dp)
+                    HabitIconBadge(icon = routine.icon, color = routine.color, size = 38.dp)
                     Spacer(modifier = Modifier.width(10.dp))
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -564,7 +598,7 @@ private fun RoutineGroupCard(
                     ) {
                         Text(
                             text = title,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -589,16 +623,28 @@ private fun RoutineGroupCard(
                             if (routine.crossesMidnight) append(" (+1d)")
                             append(" • ")
                         }
-                        append("${group.completedCount}/${group.scheduledCount} (${group.completionPercent}%)")
+                        if (group.scheduledCount > 0) {
+                            append("${group.completedCount}/${group.scheduledCount} (${group.completionPercent}%)")
+                        } else {
+                            append("No habits due")
+                        }
                     }
                     Text(
                         text = meta,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                Icon(
+                    painter = painterResource(
+                        if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down
+                    ),
+                    contentDescription = if (expanded) "Collapse routine" else "Expand routine",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
             }
 
             if (group.scheduledCount > 0) {
@@ -610,86 +656,96 @@ private fun RoutineGroupCard(
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            AnimatedVisibility(
+                visible = expanded,
+                enter = fadeIn(MotionSpec.standardTween(MotionSpec.FAST_MS)) +
+                    expandVertically(MotionSpec.softSpring()),
+                exit = fadeOut(MotionSpec.standardTween(MotionSpec.FAST_MS)) +
+                    shrinkVertically(MotionSpec.softSpring())
             ) {
-                if (group.eligibleIncompleteIds.isNotEmpty()) {
-                    FilledTonalButton(
-                        onClick = onCompleteRoutine,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "${stringResource(R.string.planner_action_complete_routine)} (${group.eligibleIncompleteIds.size})",
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
-                } else {
-                    Spacer(modifier = Modifier.width(1.dp))
-                }
-
-                if (routine != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onMoveRoutineUp, enabled = canMoveRoutineUp) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_arrow_up),
-                                contentDescription = stringResource(R.string.cd_move_routine_up, routine.name),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        IconButton(onClick = onMoveRoutineDown, enabled = canMoveRoutineDown) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_arrow_down),
-                                contentDescription = stringResource(R.string.cd_move_routine_down, routine.name),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        IconButton(onClick = onEditRoutine) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_edit),
-                                contentDescription = stringResource(R.string.action_edit),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        IconButton(onClick = onDeleteRoutine) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_delete),
-                                contentDescription = stringResource(R.string.action_delete),
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (group.habits.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.planner_empty_group_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 4.dp)
-                )
-            } else {
-                group.habits.forEachIndexed { index, item ->
-                    PlannerHabitRow(
-                        item = item,
-                        canMoveUp = index > 0,
-                        canMoveDown = index < group.habits.lastIndex,
-                        onMoveUp = { onMoveHabitUp(item.habit.id) },
-                        onMoveDown = { onMoveHabitDown(item.habit.id) },
-                        onMoveToRoutine = { onRequestMoveHabit(item.habit) },
-                        onToggle = {
-                            if (item.habit.trackingType.isMeasurable) {
-                                onOpenProgress(item.habit.id)
-                            } else {
-                                onToggleHabit(item.habit.id)
+                        if (group.eligibleIncompleteIds.isNotEmpty()) {
+                            FilledTonalButton(
+                                onClick = onCompleteRoutine,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = "${stringResource(R.string.planner_action_complete_routine)} (${group.eligibleIncompleteIds.size})",
+                                    style = MaterialTheme.typography.labelMedium
+                                )
                             }
-                        },
-                        onOpenProgress = { onOpenProgress(item.habit.id) },
-                        onEdit = { onEditHabit(item.habit.id) }
-                    )
+                        } else {
+                            Spacer(modifier = Modifier.width(1.dp))
+                        }
+
+                        if (routine != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = onMoveRoutineUp, enabled = canMoveRoutineUp) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_arrow_up),
+                                        contentDescription = stringResource(R.string.cd_move_routine_up, routine.name),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                IconButton(onClick = onMoveRoutineDown, enabled = canMoveRoutineDown) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_arrow_down),
+                                        contentDescription = stringResource(R.string.cd_move_routine_down, routine.name),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                IconButton(onClick = onEditRoutine) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_edit),
+                                        contentDescription = stringResource(R.string.action_edit),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                IconButton(onClick = onDeleteRoutine) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_delete),
+                                        contentDescription = stringResource(R.string.action_delete),
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (group.habits.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.planner_empty_group_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        )
+                    } else {
+                        group.habits.forEachIndexed { index, item ->
+                            PlannerHabitRow(
+                                item = item,
+                                canMoveUp = index > 0,
+                                canMoveDown = index < group.habits.lastIndex,
+                                onMoveUp = { onMoveHabitUp(item.habit.id) },
+                                onMoveDown = { onMoveHabitDown(item.habit.id) },
+                                onMoveToRoutine = { onRequestMoveHabit(item.habit) },
+                                onToggle = {
+                                    if (item.habit.trackingType.isMeasurable) {
+                                        onOpenProgress(item.habit.id)
+                                    } else {
+                                        onToggleHabit(item.habit.id)
+                                    }
+                                },
+                                onOpenProgress = { onOpenProgress(item.habit.id) },
+                                onEdit = { onEditHabit(item.habit.id) }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -712,10 +768,11 @@ private fun PlannerHabitRow(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onEdit),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     ) {
         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

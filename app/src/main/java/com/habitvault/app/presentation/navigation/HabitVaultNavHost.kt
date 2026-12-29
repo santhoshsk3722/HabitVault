@@ -1,9 +1,17 @@
 package com.habitvault.app.presentation.navigation
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -11,6 +19,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.compose.ui.res.painterResource
@@ -26,6 +36,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.habitvault.app.core.di.AppContainer
+import com.habitvault.app.presentation.common.MotionSpec
+import com.habitvault.app.presentation.common.rememberReducedMotion
 import com.habitvault.app.presentation.analytics.AnalyticsScreen
 import com.habitvault.app.presentation.analytics.AnalyticsViewModel
 import com.habitvault.app.presentation.categories.CategoriesScreen
@@ -75,36 +87,68 @@ fun HabitVaultNavHost(
     val showBottomBar = HabitVaultDestination.entries.any { destination ->
         currentDestination?.hierarchy?.any { it.route == destination.route } == true
     }
+    val reducedMotion = rememberReducedMotion()
 
     Scaffold(
         modifier = modifier,
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar {
-                    HabitVaultDestination.entries.forEach { destination ->
-                        val selected = currentDestination?.hierarchy?.any {
-                            it.route == destination.route
-                        } == true
-                        val label = stringResource(destination.labelResId)
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(destination.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
+                androidx.compose.foundation.layout.Column {
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                    )
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        tonalElevation = 0.dp
+                    ) {
+                        HabitVaultDestination.entries.forEach { destination ->
+                            val selected = currentDestination?.hierarchy?.any {
+                                it.route == destination.route
+                            } == true
+                            val label = stringResource(destination.labelResId)
+                            val iconScale by animateFloatAsState(
+                                targetValue = if (selected) 1.12f else 1f,
+                                animationSpec = MotionSpec.snappySpring(),
+                                label = "navIconScale_${destination.route}"
+                            )
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    navController.navigate(destination.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
                                     }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = {
-                                Icon(
-                                    painter = painterResource(destination.iconResId),
-                                    contentDescription = label
+                                },
+                                icon = {
+                                    Icon(
+                                        painter = painterResource(destination.iconResId),
+                                        contentDescription = label,
+                                        modifier = Modifier.graphicsLayer {
+                                            scaleX = iconScale
+                                            scaleY = iconScale
+                                        }
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1
+                                    )
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                            },
-                            label = { Text(text = label) }
-                        )
+                            )
+                        }
                     }
                 }
             }
@@ -113,7 +157,25 @@ fun HabitVaultNavHost(
         NavHost(
             navController = navController,
             startDestination = HabitVaultDestination.DASHBOARD.route,
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier.padding(innerPadding),
+            enterTransition = {
+                if (reducedMotion) fadeIn(MotionSpec.standardTween(0))
+                else fadeIn(MotionSpec.standardTween(MotionSpec.NORMAL_MS))
+            },
+            exitTransition = {
+                if (reducedMotion) fadeOut(MotionSpec.standardTween(0))
+                else fadeOut(MotionSpec.standardTween(MotionSpec.FAST_MS))
+            },
+            popEnterTransition = {
+                if (reducedMotion) fadeIn(MotionSpec.standardTween(0))
+                else fadeIn(MotionSpec.standardTween(MotionSpec.NORMAL_MS)) +
+                    slideInHorizontally(MotionSpec.softSpring()) { -it / 16 }
+            },
+            popExitTransition = {
+                if (reducedMotion) fadeOut(MotionSpec.standardTween(0))
+                else fadeOut(MotionSpec.standardTween(MotionSpec.FAST_MS)) +
+                    slideOutHorizontally(MotionSpec.softSpring()) { it / 16 }
+            }
         ) {
             composable(HabitVaultDestination.DASHBOARD.route) {
                 val viewModel: DashboardViewModel = viewModel(

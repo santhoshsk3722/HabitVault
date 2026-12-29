@@ -171,3 +171,16 @@ The built-in duration timer persists its snapshot (`habitId`, `date`, `accumulat
 ### Animations
 
 UI transitions across Dashboard, Habits, Planner, Analytics, and the Habit Editor use native Jetpack Compose APIs (`AnimatedVisibility`, `animateContentSize`, `animateFloatAsState`, `animateColorAsState`, `AnimatedContent`) via reusable components in `AnimatedDesignComponents.kt` and `HabitCardComponents.kt` without adding third-party animation or chart libraries.
+
+## Modern Visual Experience (v0.30)
+
+- **Layered Material 3 Surfaces & Typography:** Added full light/dark `surfaceContainerLowest..Highest` tonal depth and tabular-figure numeric typography (`fontFeatureSettings = "tnum"`).
+- **Central Motion Specification (`MotionSpec.kt`):** Consistent durations, springs, staggered `AnimatedSection` entrances, and `rememberReducedMotion()` honoring Android's `ANIMATOR_DURATION_SCALE` accessibility preference.
+- **Reusable UI System (`ModernUiComponents.kt`):** `AnimatedProgressRing`, `DailyProgressHero` (with 100% completion celebration), `HabitStreakBadge`, `ModernEmptyState`, and grouped Settings components.
+- **Screen Upgrades:**
+  - **Dashboard:** Contextual greeting header, animated progress ring hero (`Done / Left / Active`), streak badges, completed border tinting, and empty-state variants.
+  - **Habits:** Elevated animated date switcher and expandable/collapsible habit cards.
+  - **Planner:** Progress ring summary, current-routine highlight, and empty routines starting collapsed by default to eliminate oversized blank cards.
+  - **Analytics:** Animated progress ring overview, animated chart bars & category bars, animated heatmap selection details, and **hollow dashed bars** clearly marking upcoming future days excluded from totals.
+  - **Settings:** Grouped sections (`Categories`, `Data & Backup`, `App Updates`, `Notifications & Reminders`, `Appearance`, `About` showing real installed version/build).
+- **Safety:** Zero database schema changes (remains Room **v5**), zero backup format changes, and no changes to signing or application ID.

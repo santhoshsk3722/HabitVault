@@ -1,10 +1,12 @@
 package com.habitvault.app.presentation.settings
 
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,23 +17,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -44,16 +43,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.habitvault.app.R
 import com.habitvault.app.data.update.ApkInstallerHelper
 import com.habitvault.app.domain.update.AppUpdateState
 import com.habitvault.app.domain.update.UpdateStatus
 import com.habitvault.app.domain.update.VerificationIntegrityMode
+import com.habitvault.app.presentation.common.AnimatedHabitProgressBar
+import com.habitvault.app.presentation.common.AnimatedSection
+import com.habitvault.app.presentation.common.SettingsGroupCard
+import com.habitvault.app.presentation.common.SettingsRowItem
+import com.habitvault.app.presentation.common.SettingsSectionHeader
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
@@ -84,20 +87,37 @@ fun SettingsPlaceholderScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showInstallPermissionDialog by remember { mutableStateOf(false) }
 
+    val versionInfo = remember(context) {
+        try {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(
+                    context.packageName,
+                    PackageManager.PackageInfoFlags.of(0)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(context.packageName, 0)
+            }
+            val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else {
+                @Suppress("DEPRECATION")
+                info.versionCode.toLong()
+            }
+            "${info.versionName ?: "unknown"} (build $code)"
+        } catch (_: Exception) {
+            uiState.updateState.installedVersionName.ifBlank { "unknown" }
+        }
+    }
+
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
-        if (uri != null) {
-            onExportBackup(uri)
-        }
+        if (uri != null) onExportBackup(uri)
     }
 
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) {
-            onImportBackupSelected(uri)
-        }
+        if (uri != null) onImportBackupSelected(uri)
     }
 
     val installerLauncher = rememberLauncherForActivityResult(
@@ -111,7 +131,7 @@ fun SettingsPlaceholderScreen(
     val unknownAppsSettingsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
-        // Return handled cleanly by MainActivity.onResume + onReturnedFromInstallPermissionSettings.
+        // Return handled by MainActivity.onResume + onReturnedFromInstallPermissionSettings.
     }
 
     LaunchedEffect(uiState.feedbackMessage) {
@@ -122,6 +142,7 @@ fun SettingsPlaceholderScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
@@ -145,154 +166,165 @@ fun SettingsPlaceholderScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable(onClick = onManageCategories),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                )
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_label),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.categories_title),
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_categories_subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+            AnimatedSection(index = 0) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SettingsSectionHeader(title = "Categories")
+                    SettingsGroupCard {
+                        SettingsRowItem(
+                            iconRes = R.drawable.ic_label,
+                            title = stringResource(R.string.categories_title),
+                            subtitle = stringResource(R.string.settings_categories_subtitle),
+                            onClick = onManageCategories
                         )
                     }
-                    Icon(
-                        painter = painterResource(R.drawable.ic_chevron_right),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                )
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.backup_section_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (uiState.isBusy) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.backup_section_body),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Row(
+            AnimatedSection(index = 1) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SettingsSectionHeader(title = "Data & Backup")
+                    Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                     ) {
-                        Button(
-                            onClick = { exportLauncher.launch(suggestedBackupFileName) },
-                            enabled = !uiState.isBusy,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(text = stringResource(R.string.action_export_backup))
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                importLauncher.launch(
-                                    arrayOf("application/json", "text/plain", "*/*")
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.backup_section_title),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    modifier = Modifier.weight(1f)
                                 )
-                            },
-                            enabled = !uiState.isBusy,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(text = stringResource(R.string.action_restore_backup))
+                                if (uiState.isBusy) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.backup_section_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Button(
+                                    onClick = { exportLauncher.launch(suggestedBackupFileName) },
+                                    enabled = !uiState.isBusy,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(text = stringResource(R.string.action_export_backup))
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        importLauncher.launch(
+                                            arrayOf("application/json", "text/plain", "*/*")
+                                        )
+                                    },
+                                    enabled = !uiState.isBusy,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(text = stringResource(R.string.action_restore_backup))
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            AppUpdateCard(
-                updateState = uiState.updateState,
-                onCheckForUpdates = onCheckForUpdates,
-                onDownloadUpdate = onDownloadUpdate,
-                onRemindLater = onRemindLaterUpdate,
-                onInstallUpdate = { apkPath ->
-                    val apkFile = File(apkPath)
-                    if (!apkFile.isFile) {
-                        onInstallLaunchFailed("Downloaded APK file is no longer available. Please download again.")
-                        return@AppUpdateCard
-                    }
-                    if (!ApkInstallerHelper.canRequestPackageInstalls(context)) {
-                        showInstallPermissionDialog = true
-                        return@AppUpdateCard
-                    }
-                    try {
-                        val installIntent = ApkInstallerHelper.createInstallIntent(context, apkFile)
-                        onInstallLaunched()
-                        installerLauncher.launch(installIntent)
-                    } catch (e: Exception) {
-                        onInstallLaunchFailed(
-                            "Unable to open installer: ${e.message ?: "Unknown error."}"
+            AnimatedSection(index = 2) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SettingsSectionHeader(title = "App Updates")
+                    AppUpdateCard(
+                        updateState = uiState.updateState,
+                        onCheckForUpdates = onCheckForUpdates,
+                        onDownloadUpdate = onDownloadUpdate,
+                        onRemindLater = onRemindLaterUpdate,
+                        onInstallUpdate = { apkPath ->
+                            val apkFile = File(apkPath)
+                            if (!apkFile.isFile) {
+                                onInstallLaunchFailed("Downloaded APK file is no longer available. Please download again.")
+                                return@AppUpdateCard
+                            }
+                            if (!ApkInstallerHelper.canRequestPackageInstalls(context)) {
+                                showInstallPermissionDialog = true
+                                return@AppUpdateCard
+                            }
+                            try {
+                                val installIntent = ApkInstallerHelper.createInstallIntent(context, apkFile)
+                                onInstallLaunched()
+                                installerLauncher.launch(installIntent)
+                            } catch (e: Exception) {
+                                onInstallLaunchFailed(
+                                    "Unable to open installer: ${e.message ?: "Unknown error."}"
+                                )
+                            }
+                        }
+                    )
+                }
+            }
+
+            AnimatedSection(index = 3) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SettingsSectionHeader(title = "Notifications & Reminders")
+                    SettingsGroupCard {
+                        SettingsRowItem(
+                            iconRes = R.drawable.ic_notifications,
+                            title = "Actionable habit reminders",
+                            subtitle = "Configure reminder times inside each habit. Notifications support Mark Complete and Snooze 10 min, and auto-dismiss when completed in-app."
                         )
                     }
                 }
-            )
+            }
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                )
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = stringResource(R.string.settings_placeholder_title),
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_placeholder_body),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
+            AnimatedSection(index = 4) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SettingsSectionHeader(title = "Appearance")
+                    SettingsGroupCard {
+                        SettingsRowItem(
+                            iconRes = R.drawable.ic_habit_moon,
+                            title = "System Light & Dark theme",
+                            subtitle = "HabitVault automatically follows your device theme and respects Android's reduced-motion animation scale."
+                        )
+                    }
                 }
             }
+
+            AnimatedSection(index = 5) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SettingsSectionHeader(title = "About")
+                    SettingsGroupCard {
+                        SettingsRowItem(
+                            iconRes = R.drawable.ic_habit_star,
+                            title = stringResource(R.string.app_name),
+                            subtitle = "Version $versionInfo"
+                        )
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                        SettingsRowItem(
+                            iconRes = R.drawable.ic_habit_check,
+                            title = "Local-first privacy",
+                            subtitle = "Habits, routines, measurable progress entries, and analytics stay on your device in Room database schema v5."
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 
@@ -393,12 +425,11 @@ private fun AppUpdateCard(
         updateState.status == UpdateStatus.DOWNLOADING ||
         updateState.status == UpdateStatus.VERIFYING
 
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-        )
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -407,7 +438,7 @@ private fun AppUpdateCard(
             ) {
                 Text(
                     text = stringResource(R.string.update_section_title),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     modifier = Modifier.weight(1f)
                 )
                 if (isBusy) {
@@ -429,7 +460,7 @@ private fun AppUpdateCard(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = stringResource(R.string.update_latest_version, release.tagName),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.primary
                 )
                 if (publishedLabel != null) {
@@ -480,9 +511,10 @@ private fun AppUpdateCard(
 
             if (updateState.status == UpdateStatus.DOWNLOADING || updateState.status == UpdateStatus.VERIFYING) {
                 Spacer(modifier = Modifier.height(10.dp))
-                LinearProgressIndicator(
-                    progress = { (updateState.downloadProgressPercent / 100f).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth()
+                AnimatedHabitProgressBar(
+                    progressFraction = (updateState.downloadProgressPercent / 100f).coerceIn(0f, 1f),
+                    color = MaterialTheme.colorScheme.primary,
+                    height = 8.dp
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(

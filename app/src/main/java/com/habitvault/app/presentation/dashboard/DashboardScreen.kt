@@ -1,7 +1,9 @@
 package com.habitvault.app.presentation.dashboard
 
 import android.content.res.Configuration
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,25 +18,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -46,17 +46,21 @@ import com.habitvault.app.R
 import com.habitvault.app.domain.model.DailyProgressSummary
 import com.habitvault.app.domain.model.HabitFrequencyType
 import com.habitvault.app.domain.model.HabitWithProgress
-import com.habitvault.app.presentation.common.AnimatedHabitProgressBar
-import com.habitvault.app.presentation.common.AnimatedPercentText
+import com.habitvault.app.presentation.common.AnimatedSection
 import com.habitvault.app.presentation.common.CompletionToggleButton
+import com.habitvault.app.presentation.common.DailyProgressHero
 import com.habitvault.app.presentation.common.HabitIconBadge
+import com.habitvault.app.presentation.common.HabitStreakBadge
 import com.habitvault.app.presentation.common.MeasurableProgressInline
+import com.habitvault.app.presentation.common.ModernEmptyState
+import com.habitvault.app.presentation.common.MotionSpec
 import com.habitvault.app.presentation.common.ProgressEntryDialog
 import com.habitvault.app.presentation.common.toAccentColor
 import com.habitvault.app.presentation.common.toDisplayTime
 import com.habitvault.app.presentation.common.toFullDisplayDate
 import com.habitvault.app.presentation.theme.HabitVaultTheme
 import java.time.LocalDate
+import java.time.LocalTime
 
 @Composable
 fun DashboardScreen(
@@ -73,6 +77,7 @@ fun DashboardScreen(
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
             ExtendedFloatingActionButton(
@@ -85,7 +90,8 @@ fun DashboardScreen(
                 },
                 text = { Text(text = stringResource(R.string.action_add_habit)) },
                 containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = RoundedCornerShape(18.dp)
             )
         }
     ) { innerPadding ->
@@ -94,19 +100,26 @@ fun DashboardScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
             contentPadding = PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
-                top = 16.dp,
-                bottom = 96.dp
+                start = 18.dp,
+                end = 18.dp,
+                top = 14.dp,
+                bottom = 104.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "header") {
-                CompactDashboardHeader(today = uiState.today)
+                ModernDashboardHeader(today = uiState.today)
             }
 
-            item(key = "progress_card") {
-                DailyProgressCard(summary = uiState.summary)
+            item(key = "progress_hero") {
+                AnimatedSection(index = 0) {
+                    DailyProgressHero(
+                        completedCount = uiState.summary.completedTodayCount,
+                        scheduledCount = uiState.summary.scheduledTodayCount,
+                        activeCount = uiState.summary.totalActiveHabits,
+                        completionPercent = uiState.summary.completionPercent
+                    )
+                }
             }
 
             when {
@@ -114,8 +127,8 @@ fun DashboardScreen(
                     item(key = "loading") {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.large,
-                            tonalElevation = 1.dp
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer
                         ) {
                             Row(
                                 modifier = Modifier.padding(20.dp),
@@ -123,12 +136,13 @@ fun DashboardScreen(
                                 horizontalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.size(24.dp),
-                                    strokeWidth = 3.dp
+                                    modifier = Modifier.size(22.dp),
+                                    strokeWidth = 2.5.dp
                                 )
                                 Text(
                                     text = stringResource(R.string.dashboard_loading),
-                                    style = MaterialTheme.typography.bodyMedium
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -143,14 +157,14 @@ fun DashboardScreen(
                                 containerColor = MaterialTheme.colorScheme.errorContainer,
                                 contentColor = MaterialTheme.colorScheme.onErrorContainer
                             ),
-                            shape = MaterialTheme.shapes.large
+                            shape = RoundedCornerShape(18.dp)
                         ) {
-                            Column(modifier = Modifier.padding(20.dp)) {
+                            Column(modifier = Modifier.padding(18.dp)) {
                                 Text(
                                     text = stringResource(R.string.dashboard_error_title),
                                     style = MaterialTheme.typography.titleMedium
                                 )
-                                Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = uiState.errorMessage,
                                     style = MaterialTheme.typography.bodyMedium
@@ -162,62 +176,100 @@ fun DashboardScreen(
 
                 uiState.todayHabits.isEmpty() -> {
                     item(key = "empty") {
-                        DashboardEmptyStateCard(
-                            hasOtherHabits = uiState.otherActiveHabitsCount > 0,
-                            onAddHabit = onAddHabit
-                        )
+                        AnimatedSection(index = 1) {
+                            ModernEmptyState(
+                                iconRes = if (uiState.otherActiveHabitsCount > 0) {
+                                    R.drawable.ic_calendar
+                                } else {
+                                    R.drawable.ic_habit_star
+                                },
+                                title = if (uiState.otherActiveHabitsCount > 0) {
+                                    stringResource(R.string.dashboard_no_habits_today_title)
+                                } else {
+                                    stringResource(R.string.dashboard_empty_title)
+                                },
+                                body = if (uiState.otherActiveHabitsCount > 0) {
+                                    stringResource(R.string.dashboard_no_habits_today_body)
+                                } else {
+                                    stringResource(R.string.dashboard_empty_body)
+                                },
+                                actionLabel = stringResource(R.string.action_add_habit),
+                                onAction = onAddHabit
+                            )
+                        }
                     }
                 }
 
                 else -> {
                     item(key = "today_section_header") {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp, start = 2.dp, end = 2.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = stringResource(R.string.dashboard_today_section_title),
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onBackground
                             )
-                            Text(
-                                text = "${uiState.summary.completedTodayCount}/${uiState.summary.scheduledTodayCount}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ) {
+                                Text(
+                                    text = "${uiState.summary.completedTodayCount} / ${uiState.summary.scheduledTodayCount}",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    itemsIndexed(
+                        items = uiState.todayHabits,
+                        key = { _, item -> item.habit.id }
+                    ) { index, item ->
+                        AnimatedSection(index = index + 1) {
+                            TodayHabitRowCard(
+                                item = item,
+                                onToggle = {
+                                    if (item.habit.trackingType.isMeasurable) {
+                                        onOpenProgressDialog(item.habit.id)
+                                    } else {
+                                        onToggleHabit(item.habit.id)
+                                    }
+                                },
+                                onOpenProgress = { onOpenProgressDialog(item.habit.id) },
+                                onEdit = { onEditHabit(item.habit.id) }
                             )
                         }
                     }
 
-                    items(
-                        items = uiState.todayHabits,
-                        key = { it.habit.id }
-                    ) { item ->
-                        TodayHabitRowCard(
-                            item = item,
-                            onToggle = {
-                                if (item.habit.trackingType.isMeasurable) {
-                                    onOpenProgressDialog(item.habit.id)
-                                } else {
-                                    onToggleHabit(item.habit.id)
-                                }
-                            },
-                            onOpenProgress = { onOpenProgressDialog(item.habit.id) },
-                            onEdit = { onEditHabit(item.habit.id) }
-                        )
-                    }
-
                     if (uiState.otherActiveHabitsCount > 0) {
                         item(key = "other_active_hint") {
-                            Text(
-                                text = stringResource(
-                                    R.string.dashboard_other_active_hint,
-                                    uiState.otherActiveHabitsCount
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 4.dp)
-                            )
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 2.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.dashboard_other_active_hint,
+                                        uiState.otherActiveHabitsCount
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -243,116 +295,44 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun CompactDashboardHeader(today: LocalDate) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-        Text(
-            text = today.toFullDisplayDate(),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
-private fun DailyProgressCard(summary: DailyProgressSummary) {
-    val targetFraction = (summary.completionPercent / 100f).coerceIn(0f, 1f)
-    val animatedProgress by animateFloatAsState(
-        targetValue = targetFraction,
-        label = "dailyProgress"
-    )
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-        )
-    ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = stringResource(R.string.dashboard_progress_title),
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = stringResource(
-                            R.string.dashboard_progress_fraction,
-                            summary.completedTodayCount,
-                            summary.scheduledTodayCount
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                    )
-                }
-                AnimatedPercentText(
-                    percent = summary.completionPercent,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            AnimatedHabitProgressBar(
-                progressFraction = animatedProgress,
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
-                height = 10.dp
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                ProgressMiniMetric(
-                    label = stringResource(R.string.dashboard_stat_active_label),
-                    value = summary.totalActiveHabits.toString(),
-                    modifier = Modifier.weight(1f)
-                )
-                ProgressMiniMetric(
-                    label = stringResource(R.string.dashboard_stat_completed_today_label),
-                    value = summary.completedTodayCount.toString(),
-                    modifier = Modifier.weight(1f)
-                )
-            }
+private fun ModernDashboardHeader(today: LocalDate) {
+    val greeting = remember {
+        val hour = LocalTime.now().hour
+        when {
+            hour < 12 -> "Good morning"
+            hour < 17 -> "Good afternoon"
+            else -> "Good evening"
         }
     }
-}
 
-@Composable
-private fun ProgressMiniMetric(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = value,
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface
+                text = greeting,
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground
             )
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
+                text = today.toFullDisplayDate(),
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+        ) {
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
             )
         }
     }
@@ -367,42 +347,61 @@ private fun TodayHabitRowCard(
 ) {
     val habit = item.habit
     val accent = habit.color.toAccentColor()
+    val completed = item.isCompletedOnSelectedDate
+    val cardBg by animateColorAsState(
+        targetValue = if (completed) {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
+        animationSpec = MotionSpec.standardTween(),
+        label = "habitCardBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (completed) {
+            accent.copy(alpha = 0.4f)
+        } else {
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+        },
+        animationSpec = MotionSpec.standardTween(),
+        label = "habitCardBorder"
+    )
+
     val subtitleParts = buildList {
         add(habit.categoryName)
         if (habit.frequency.type == HabitFrequencyType.CUSTOM_WEEKLY) {
-            add("${item.completedThisWeek}/${habit.frequency.weeklyTargetCount} this week")
+            add("${item.completedThisWeek}/${habit.frequency.weeklyTargetCount} wk")
         }
         habit.reminderTime?.let { add(it.toDisplayTime()) }
     }
 
-    Card(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .animateContentSize()
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onEdit),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-        )
+        shape = RoundedCornerShape(18.dp),
+        color = cardBg,
+        border = BorderStroke(1.dp, borderColor)
     ) {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                HabitIconBadge(icon = habit.icon, color = habit.color, size = 42.dp)
+                HabitIconBadge(icon = habit.icon, color = habit.color, size = 44.dp)
                 Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
                     Text(
                         text = habit.name,
                         style = MaterialTheme.typography.titleMedium.copy(
-                            textDecoration = if (item.isCompletedOnSelectedDate) {
-                                TextDecoration.LineThrough
-                            } else {
-                                TextDecoration.None
-                            }
+                            textDecoration = if (completed) TextDecoration.LineThrough else TextDecoration.None
                         ),
-                        color = if (item.isCompletedOnSelectedDate) {
+                        color = if (completed) {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         } else {
                             MaterialTheme.colorScheme.onSurface
@@ -410,34 +409,32 @@ private fun TodayHabitRowCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = subtitleParts.joinToString(" • "),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (item.currentStreak > 0) {
-                        Spacer(modifier = Modifier.height(2.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         Text(
-                            text = if (habit.frequency.type == HabitFrequencyType.CUSTOM_WEEKLY) {
-                                stringResource(R.string.streak_weeks_short, item.currentStreak)
-                            } else {
-                                stringResource(R.string.streak_days_short, item.currentStreak)
-                            },
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = accent
+                            text = subtitleParts.joinToString(" • "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
+                        if (item.currentStreak > 0) {
+                            val unit = if (habit.frequency.type == HabitFrequencyType.CUSTOM_WEEKLY) "w" else "d"
+                            HabitStreakBadge(
+                                text = "${item.currentStreak}$unit",
+                                accentColor = accent
+                            )
+                        }
                     }
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 CompletionToggleButton(
-                    completed = item.isCompletedOnSelectedDate,
+                    completed = completed,
                     color = habit.color,
-                    contentDescription = if (item.isCompletedOnSelectedDate) {
+                    contentDescription = if (completed) {
                         stringResource(R.string.cd_mark_incomplete, habit.name)
                     } else {
                         stringResource(R.string.cd_mark_complete, habit.name)
@@ -457,54 +454,6 @@ private fun TodayHabitRowCard(
     }
 }
 
-@Composable
-private fun DashboardEmptyStateCard(
-    hasOtherHabits: Boolean,
-    onAddHabit: () -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = if (hasOtherHabits) {
-                    stringResource(R.string.dashboard_no_habits_today_title)
-                } else {
-                    stringResource(R.string.dashboard_empty_title)
-                },
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = if (hasOtherHabits) {
-                    stringResource(R.string.dashboard_no_habits_today_body)
-                } else {
-                    stringResource(R.string.dashboard_empty_body)
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Button(onClick = onAddHabit) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_add),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(text = stringResource(R.string.action_add_habit))
-            }
-        }
-    }
-}
-
 @Preview(name = "Dashboard Light", showBackground = true)
 @Preview(
     name = "Dashboard Dark",
@@ -518,7 +467,7 @@ private fun DashboardScreenPreview() {
             uiState = DashboardUiState(
                 isLoading = false,
                 summary = DailyProgressSummary(
-                    date = LocalDate.of(2026, 12, 29),
+                    date = LocalDate.of(2026, 12, 30),
                     totalActiveHabits = 3,
                     scheduledTodayCount = 3,
                     completedTodayCount = 2,

@@ -1,11 +1,16 @@
 package com.habitvault.app.presentation.habits
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -58,10 +63,14 @@ import com.habitvault.app.R
 import com.habitvault.app.domain.model.Habit
 import com.habitvault.app.domain.model.HabitFrequencyType
 import com.habitvault.app.domain.model.HabitWithProgress
+import com.habitvault.app.presentation.common.AnimatedSection
 import com.habitvault.app.presentation.common.CompletionToggleButton
 import com.habitvault.app.presentation.common.DeleteHabitConfirmDialog
 import com.habitvault.app.presentation.common.HabitIconBadge
+import com.habitvault.app.presentation.common.HabitStreakBadge
 import com.habitvault.app.presentation.common.MeasurableProgressInline
+import com.habitvault.app.presentation.common.ModernEmptyState
+import com.habitvault.app.presentation.common.MotionSpec
 import com.habitvault.app.presentation.common.ProgressEntryDialog
 import com.habitvault.app.presentation.common.StreakStatChip
 import com.habitvault.app.presentation.common.WeeklyHistoryStrip
@@ -209,37 +218,14 @@ fun HabitsScreen(
 
                 uiState.habits.isEmpty() -> {
                     item(key = "empty") {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                        AnimatedSection(index = 1) {
+                            ModernEmptyState(
+                                iconRes = R.drawable.ic_habit_check,
+                                title = stringResource(R.string.habits_empty_title),
+                                body = stringResource(R.string.habits_empty_body),
+                                actionLabel = stringResource(R.string.action_add_habit),
+                                onAction = onAddHabit
                             )
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(24.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.habits_empty_title),
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                Text(
-                                    text = stringResource(R.string.habits_empty_body),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Button(onClick = onAddHabit) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_add),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(text = stringResource(R.string.action_add_habit))
-                                }
-                            }
                         }
                     }
                 }
@@ -395,8 +381,9 @@ private fun DateSelectorBar(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     ) {
         Row(
             modifier = Modifier
@@ -431,13 +418,18 @@ private fun DateSelectorBar(
                     } else {
                         selectedDate.toShortDisplayDate()
                     },
-                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                    transitionSpec = {
+                        (fadeIn(MotionSpec.standardTween(MotionSpec.FAST_MS)) +
+                            slideInVertically { it / 3 }) togetherWith
+                            (fadeOut(MotionSpec.standardTween(MotionSpec.FAST_MS)) +
+                                slideOutVertically { -it / 3 })
+                    },
                     label = "habitsSelectedDateLabel"
                 ) { dateLabel ->
                     Text(
                         text = dateLabel,
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.SemiBold
                         ),
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -466,19 +458,28 @@ private fun HabitDetailCard(
     val habit = item.habit
     val accent = habit.color.toAccentColor()
     val unitSuffix = if (habit.frequency.type == HabitFrequencyType.CUSTOM_WEEKLY) "wk" else "d"
+    var expanded by remember(habit.id) { mutableStateOf(true) }
     val metadataParts = buildList {
         add(habit.categoryName)
         add(habit.frequency.displayLabel())
         habit.reminderTime?.let { add(it.toDisplayTime()) }
     }
 
-    Card(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .animateContentSize(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+            .animateContentSize(MotionSpec.softSpring())
+            .clip(RoundedCornerShape(20.dp))
+            .clickable { expanded = !expanded },
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (item.isCompletedOnSelectedDate) {
+                accent.copy(alpha = 0.35f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            }
         )
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -498,15 +499,35 @@ private fun HabitDetailCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = metadataParts.joinToString(" • "),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = metadataParts.joinToString(" • "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (item.currentStreak > 0 && !expanded) {
+                            HabitStreakBadge(
+                                text = "${item.currentStreak}$unitSuffix",
+                                accentColor = accent
+                            )
+                        }
+                    }
                 }
-                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    painter = painterResource(
+                        if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down
+                    ),
+                    contentDescription = if (expanded) "Collapse details" else "Expand details",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(2.dp))
                 CompletionToggleButton(
                     completed = item.isCompletedOnSelectedDate,
                     color = habit.color,
@@ -519,17 +540,6 @@ private fun HabitDetailCard(
                 )
             }
 
-            if (habit.description.isNotBlank()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = habit.description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
             item.measurableProgress?.let { summary ->
                 Spacer(modifier = Modifier.height(10.dp))
                 MeasurableProgressInline(
@@ -539,98 +549,119 @@ private fun HabitDetailCard(
                 )
             }
 
-            if (selectedDate.isBefore(habit.startDate)) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = stringResource(
-                        R.string.habit_starts_on,
-                        habit.startDate.toShortDisplayDate()
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.tertiary
-                )
-            } else if (!item.isScheduledOnSelectedDate) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.habit_not_scheduled_date),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+            AnimatedVisibility(
+                visible = expanded,
+                enter = fadeIn(MotionSpec.standardTween(MotionSpec.FAST_MS)) +
+                    expandVertically(MotionSpec.softSpring()),
+                exit = fadeOut(MotionSpec.standardTween(MotionSpec.FAST_MS)) +
+                    shrinkVertically(MotionSpec.softSpring())
             ) {
-                StreakStatChip(
-                    label = stringResource(R.string.label_current_streak),
-                    valueText = "${item.currentStreak}$unitSuffix",
-                    accentColor = accent
-                )
-                StreakStatChip(
-                    label = stringResource(R.string.label_longest_streak),
-                    valueText = "${item.longestStreak}$unitSuffix",
-                    accentColor = accent
-                )
-                if (habit.frequency.type == HabitFrequencyType.CUSTOM_WEEKLY) {
-                    StreakStatChip(
-                        label = stringResource(R.string.label_this_week),
-                        valueText = "${item.completedThisWeek}/${habit.frequency.weeklyTargetCount}",
+                Column {
+                    if (habit.description.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = habit.description,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (selectedDate.isBefore(habit.startDate)) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(
+                                R.string.habit_starts_on,
+                                habit.startDate.toShortDisplayDate()
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
+                    } else if (!item.isScheduledOnSelectedDate) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.habit_not_scheduled_date),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        StreakStatChip(
+                            label = stringResource(R.string.label_current_streak),
+                            valueText = "${item.currentStreak}$unitSuffix",
+                            accentColor = accent
+                        )
+                        StreakStatChip(
+                            label = stringResource(R.string.label_longest_streak),
+                            valueText = "${item.longestStreak}$unitSuffix",
+                            accentColor = accent
+                        )
+                        if (habit.frequency.type == HabitFrequencyType.CUSTOM_WEEKLY) {
+                            StreakStatChip(
+                                label = stringResource(R.string.label_this_week),
+                                valueText = "${item.completedThisWeek}/${habit.frequency.weeklyTargetCount}",
+                                accentColor = accent
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    WeeklyHistoryStrip(
+                        history = item.weeklyHistory,
                         accentColor = accent
                     )
-                }
-            }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            WeeklyHistoryStrip(
-                history = item.weeklyHistory,
-                accentColor = accent
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(onClick = onArchive) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_archive),
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(text = stringResource(R.string.action_archive))
-                }
-                TextButton(onClick = onEdit) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_edit),
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(text = stringResource(R.string.action_edit))
-                }
-                TextButton(onClick = onDelete) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_delete),
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.error
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.action_delete),
-                        color = MaterialTheme.colorScheme.error
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = onArchive) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_archive),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(text = stringResource(R.string.action_archive))
+                        }
+                        TextButton(onClick = onEdit) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_edit),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(text = stringResource(R.string.action_edit))
+                        }
+                        TextButton(onClick = onDelete) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_delete),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.action_delete),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -1,5 +1,11 @@
 package com.habitvault.app.presentation.analytics
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,11 +26,11 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,7 +38,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -46,6 +53,8 @@ import com.habitvault.app.domain.model.AnalyticsPeriodType
 import com.habitvault.app.domain.model.CalendarDayCell
 import com.habitvault.app.domain.model.CategoryAnalyticsItem
 import com.habitvault.app.domain.model.TrendBarPoint
+import com.habitvault.app.presentation.common.AnimatedHabitProgressBar
+import com.habitvault.app.presentation.common.MotionSpec
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -72,12 +81,11 @@ fun CompletionTrendChartCard(
     val mutedTrack = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
     val outline = MaterialTheme.colorScheme.onSurface
 
-    Card(
+    Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
-        )
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
@@ -110,9 +118,18 @@ fun CompletionTrendChartCard(
                         point.expectedCount == 0 -> mutedTrack
                         else -> primary
                     }
-                    val fraction = ((point.completionPercent ?: 0) / 100f).coerceIn(0f, 1f)
+                    val targetFraction = if (point.isFuture || point.expectedCount == 0) {
+                        0f
+                    } else {
+                        ((point.completionPercent ?: 0) / 100f).coerceIn(0f, 1f)
+                    }
+                    val animatedFraction by animateFloatAsState(
+                        targetValue = targetFraction,
+                        animationSpec = MotionSpec.progressTween(),
+                        label = "trendBar_$index"
+                    )
                     val a11yDescription = when {
-                        point.isFuture -> "${point.detailLabel}: future"
+                        point.isFuture -> "${point.detailLabel}: upcoming future day"
                         point.expectedCount == 0 && point.flexibleCompletedCount > 0 ->
                             "${point.detailLabel}: ${point.flexibleCompletedCount} flexible completed"
                         point.expectedCount == 0 -> "${point.detailLabel}: no completions expected"
@@ -132,16 +149,18 @@ fun CompletionTrendChartCard(
                     ) {
                         Text(
                             text = when {
-                                point.isFuture || point.completionPercent == null -> "—"
+                                point.isFuture -> "·"
+                                point.completionPercent == null -> "—"
                                 else -> "${point.completionPercent}%"
                             },
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                fontFeatureSettings = "tnum"
                             ),
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                            color = when {
+                                isSelected -> MaterialTheme.colorScheme.primary
+                                point.isFuture -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
                             maxLines = 1
                         )
@@ -152,20 +171,35 @@ fun CompletionTrendChartCard(
                                 .height(104.dp)
                         ) {
                             val corner = CornerRadius(size.width / 2f, size.width / 2f)
-                            drawRoundRect(
-                                color = if (point.isFuture || point.expectedCount == 0) mutedTrack else trackColor,
-                                topLeft = Offset.Zero,
-                                size = size,
-                                cornerRadius = corner
-                            )
-                            if (fraction > 0f && !point.isFuture && point.expectedCount > 0) {
-                                val barHeight = (size.height * fraction).coerceAtLeast(size.width)
+                            if (point.isFuture) {
+                                // Future days are rendered as hollow dashed outlines so they
+                                // never look like zero-completion or completed historical bars.
                                 drawRoundRect(
-                                    color = barColor,
-                                    topLeft = Offset(0f, size.height - barHeight),
-                                    size = Size(size.width, barHeight),
+                                    color = mutedTrack.copy(alpha = 0.85f),
+                                    topLeft = Offset.Zero,
+                                    size = size,
+                                    cornerRadius = corner,
+                                    style = Stroke(
+                                        width = 1.5.dp.toPx(),
+                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
+                                    )
+                                )
+                            } else {
+                                drawRoundRect(
+                                    color = if (point.expectedCount == 0) mutedTrack else trackColor,
+                                    topLeft = Offset.Zero,
+                                    size = size,
                                     cornerRadius = corner
                                 )
+                                if (animatedFraction > 0f && point.expectedCount > 0) {
+                                    val barHeight = (size.height * animatedFraction).coerceAtLeast(size.width)
+                                    drawRoundRect(
+                                        color = barColor,
+                                        topLeft = Offset(0f, size.height - barHeight),
+                                        size = Size(size.width, barHeight),
+                                        cornerRadius = corner
+                                    )
+                                }
                             }
                             if (isSelected) {
                                 drawRoundRect(
@@ -173,20 +207,20 @@ fun CompletionTrendChartCard(
                                     topLeft = Offset.Zero,
                                     size = size,
                                     cornerRadius = corner,
-                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+                                    style = Stroke(width = 2.dp.toPx())
                                 )
                             }
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = point.label,
-                            style = MaterialTheme.typography.labelMedium.copy(
+                            style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             ),
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                            color = when {
+                                isSelected -> MaterialTheme.colorScheme.onSurface
+                                point.isFuture -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
                             maxLines = 1
                         )
@@ -234,11 +268,19 @@ fun CompletionTrendChartCard(
                 }
             }
 
-            if (periodType == AnalyticsPeriodType.WEEK && hasFlexibleWeeklyHabits) {
+            if (points.any { it.isFuture }) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
+                    text = "Dashed outlines mark upcoming days not yet included in totals.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (periodType == AnalyticsPeriodType.WEEK && hasFlexibleWeeklyHabits) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
                     text = stringResource(R.string.analytics_trend_flexible_note),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -253,12 +295,11 @@ fun CategoryBreakdownCard(
 ) {
     if (categories.isEmpty()) return
 
-    Card(
+    Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
-        )
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -315,15 +356,11 @@ fun CategoryBreakdownCard(
                             color = barColor
                         )
                     }
-                    LinearProgressIndicator(
-                        progress = { progressFraction },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(4.dp)),
+                    AnimatedHabitProgressBar(
+                        progressFraction = progressFraction,
                         color = barColor,
                         trackColor = barColor.copy(alpha = 0.16f),
-                        strokeCap = StrokeCap.Round
+                        height = 7.dp
                     )
                     Text(
                         text = "${category.completedCount}/${category.expectedCount} • " +
@@ -353,12 +390,11 @@ fun CalendarHeatmapCard(
     val baseEmpty = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
     val outsideAlpha = 0.35f
 
-    Card(
+    Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
-        )
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -527,7 +563,16 @@ fun CalendarHeatmapCard(
             // Selected date details panel
             selectedCell?.let { cell ->
                 Spacer(modifier = Modifier.height(12.dp))
-                SelectedCalendarDayDetails(cell = cell)
+                AnimatedContent(
+                    targetState = cell,
+                    transitionSpec = {
+                        fadeIn(MotionSpec.standardTween(MotionSpec.FAST_MS)) togetherWith
+                            fadeOut(MotionSpec.standardTween(MotionSpec.FAST_MS))
+                    },
+                    label = "selectedHeatmapDay"
+                ) { activeCell ->
+                    SelectedCalendarDayDetails(cell = activeCell)
+                }
             }
         }
     }
