@@ -1,0 +1,206 @@
+package com.habitvault.app.data.local
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.habitvault.app.data.local.dao.HabitCategoryDao
+import com.habitvault.app.data.local.dao.HabitCompletionLogDao
+import com.habitvault.app.data.local.dao.HabitDao
+import com.habitvault.app.data.local.entity.HabitCategoryEntity
+import com.habitvault.app.data.local.entity.HabitCompletionLogEntity
+import com.habitvault.app.data.local.entity.HabitEntity
+
+@Database(
+    entities = [
+        HabitCategoryEntity::class,
+        HabitEntity::class,
+        HabitCompletionLogEntity::class
+    ],
+    version = 3,
+    exportSchema = true
+)
+abstract class HabitVaultDatabase : RoomDatabase() {
+    abstract fun habitDao(): HabitDao
+    abstract fun habitCategoryDao(): HabitCategoryDao
+    abstract fun habitCompletionLogDao(): HabitCompletionLogDao
+
+    companion object {
+        private const val DATABASE_NAME = "habitvault.db"
+
+        const val DEFAULT_CATEGORY_ID: Long = 1L
+
+        val DEFAULT_CATEGORIES: List<HabitCategoryEntity> = listOf(
+            HabitCategoryEntity(id = 1L, name = "General", iconKey = "check", colorKey = "slate", sortOrder = 0),
+            HabitCategoryEntity(id = 2L, name = "Health", iconKey = "heart", colorKey = "emerald", sortOrder = 1),
+            HabitCategoryEntity(id = 3L, name = "Fitness", iconKey = "flame", colorKey = "coral", sortOrder = 2),
+            HabitCategoryEntity(id = 4L, name = "Focus", iconKey = "bolt", colorKey = "indigo", sortOrder = 3),
+            HabitCategoryEntity(id = 5L, name = "Learning", iconKey = "book", colorKey = "blue", sortOrder = 4),
+            HabitCategoryEntity(id = 6L, name = "Mindfulness", iconKey = "moon", colorKey = "teal", sortOrder = 5),
+            HabitCategoryEntity(id = 7L, name = "Personal", iconKey = "star", colorKey = "amber", sortOrder = 6)
+        )
+
+        private fun seedDefaultCategoriesV3(db: SupportSQLiteDatabase) {
+            for (category in DEFAULT_CATEGORIES) {
+                db.execSQL(
+                    """
+                    INSERT OR IGNORE INTO `habit_categories` (`id`, `name`, `icon_key`, `color_key`, `sort_order`)
+                    VALUES (?, ?, ?, ?, ?)
+                    """.trimIndent(),
+                    arrayOf<Any>(
+                        category.id,
+                        category.name,
+                        category.iconKey,
+                        category.colorKey,
+                        category.sortOrder
+                    )
+                )
+            }
+        }
+
+        val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `habit_categories` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `color_key` TEXT NOT NULL,
+                        `sort_order` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_habit_categories_name` ON `habit_categories` (`name`)"
+                )
+                for (category in DEFAULT_CATEGORIES) {
+                    db.execSQL(
+                        """
+                        INSERT OR IGNORE INTO `habit_categories` (`id`, `name`, `color_key`, `sort_order`)
+                        VALUES (?, ?, ?, ?)
+                        """.trimIndent(),
+                        arrayOf<Any>(category.id, category.name, category.colorKey, category.sortOrder)
+                    )
+                }
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `habits_new` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `is_archived` INTEGER NOT NULL,
+                        `created_at_epoch_millis` INTEGER NOT NULL,
+                        `category_id` INTEGER NOT NULL,
+                        `icon_key` TEXT NOT NULL,
+                        `color_key` TEXT NOT NULL,
+                        `frequency_type` TEXT NOT NULL,
+                        `weekdays_mask` INTEGER NOT NULL,
+                        `weekly_target_count` INTEGER NOT NULL,
+                        `reminder_minutes_of_day` INTEGER,
+                        `start_date_epoch_day` INTEGER NOT NULL,
+                        FOREIGN KEY(`category_id`) REFERENCES `habit_categories`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                    """.trimIndent()
+                )
+
+                db.execSQL(
+                    """
+                    INSERT INTO `habits_new` (
+                        `id`,
+                        `name`,
+                        `description`,
+                        `is_archived`,
+                        `created_at_epoch_millis`,
+                        `category_id`,
+                        `icon_key`,
+                        `color_key`,
+                        `frequency_type`,
+                        `weekdays_mask`,
+                        `weekly_target_count`,
+                        `reminder_minutes_of_day`,
+                        `start_date_epoch_day`
+                    )
+                    SELECT
+                        `id`,
+                        `name`,
+                        `description`,
+                        `is_archived`,
+                        `created_at_epoch_millis`,
+                        1,
+                        'check',
+                        'teal',
+                        'DAILY',
+                        127,
+                        7,
+                        NULL,
+                        (`created_at_epoch_millis` / 86400000)
+                    FROM `habits`
+                    """.trimIndent()
+                )
+
+                db.execSQL("DROP TABLE `habits`")
+                db.execSQL("ALTER TABLE `habits_new` RENAME TO `habits`")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_habits_category_id` ON `habits` (`category_id`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_habits_is_archived` ON `habits` (`is_archived`)"
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `habit_completion_logs` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `habit_id` INTEGER NOT NULL,
+                        `date_epoch_day` INTEGER NOT NULL,
+                        `completed_at_epoch_millis` INTEGER NOT NULL,
+                        FOREIGN KEY(`habit_id`) REFERENCES `habits`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE UNIQUE INDEX IF NOT EXISTS `index_habit_completion_logs_habit_id_date_epoch_day`
+                    ON `habit_completion_logs` (`habit_id`, `date_epoch_day`)
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `habit_categories` ADD COLUMN `icon_key` TEXT NOT NULL DEFAULT 'star'"
+                )
+                // Assign friendly icons to the seeded default categories without touching user edits.
+                for (category in DEFAULT_CATEGORIES) {
+                    db.execSQL(
+                        "UPDATE `habit_categories` SET `icon_key` = ? WHERE `id` = ? AND `name` = ?",
+                        arrayOf<Any>(category.iconKey, category.id, category.name)
+                    )
+                }
+            }
+        }
+
+        val SEED_CALLBACK: Callback = object : Callback() {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                super.onCreate(db)
+                seedDefaultCategoriesV3(db)
+            }
+        }
+
+        fun create(context: Context): HabitVaultDatabase {
+            return Room.databaseBuilder(
+                context.applicationContext,
+                HabitVaultDatabase::class.java,
+                DATABASE_NAME
+            )
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addCallback(SEED_CALLBACK)
+                .build()
+        }
+    }
+}

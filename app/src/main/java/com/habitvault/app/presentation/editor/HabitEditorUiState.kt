@@ -1,0 +1,35 @@
+package com.habitvault.app.presentation.editor
+
+import com.habitvault.app.domain.model.HabitCategory
+import com.habitvault.app.domain.model.HabitColor
+import com.habitvault.app.domain.model.HabitFrequency
+import com.habitvault.app.domain.model.HabitFrequencyType
+import com.habitvault.app.domain.model.HabitIcon
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalTime
+
+data class HabitEditorUiState(
+    val editingHabitId: Long? = null,
+    val isLoading: Boolean = true,
+    val isSaving: Boolean = false,
+    val name: String = "",
+    val description: String = "",
+    val categories: List<HabitCategory> = emptyList(),
+    val selectedCategoryId: Long = 1L,
+    val icon: HabitIcon = HabitIcon.CHECK,
+    val color: HabitColor = HabitColor.TEAL,
+    val frequencyType: HabitFrequencyType = HabitFrequencyType.DAILY,
+    val selectedDays: Set<DayOfWeek> = HabitFrequency.ALL_DAYS,
+    val weeklyTargetCount: Int = 3,
+    val reminderEnabled: Boolean = false,
+    val reminderTime: LocalTime = LocalTime.of(9, 0),
+    val startDate: LocalDate = LocalDate.now(),
+    val nameError: String? = null,
+    val scheduleError: String? = null,
+    val showDeleteDialog: Boolean = false,
+    val finished: Boolean = false
+) {
+    val isEditMode: Boolean
+        get() = editingHabitId != null
+}

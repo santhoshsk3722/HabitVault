@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HabitVault</string>
+
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_habits">Habits</string>
+    <string name="nav_settings">Settings</string>
+
+    <string name="action_add_habit">Add habit</string>
+    <string name="action_add_category">Add category</string>
+    <string name="action_save">Save</string>
+    <string name="action_saving">Saving…</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_back">Back</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_ok">OK</string>
+    <string name="action_change">Change</string>
+    <string name="action_today">Today</string>
+    <string name="action_manage">Manage</string>
+    <string name="action_open_notification_settings">Open notification settings</string>
+
+    <string name="dashboard_progress_title">Today\'s progress</string>
+    <string name="dashboard_progress_fraction">%1$d of %2$d completed</string>
+    <string name="dashboard_stat_active_label">Active habits</string>
+    <string name="dashboard_stat_completed_today_label">Completed today</string>
+    <string name="dashboard_today_section_title">Today\'s habits</string>
+    <string name="dashboard_other_active_hint">%1$d other active habit(s) are scheduled for different days. View all in Habits.</string>
+    <string name="dashboard_loading">Loading your habits…</string>
+    <string name="dashboard_error_title">Database error</string>
+    <string name="dashboard_empty_title">Start your first habit</string>
+    <string name="dashboard_empty_body">Create a daily, weekday, or custom weekly habit to begin tracking streaks and progress.</string>
+    <string name="dashboard_no_habits_today_title">Nothing scheduled today</string>
+    <string name="dashboard_no_habits_today_body">Your existing habits are scheduled for other days. Add another habit or switch to the Habits tab to review them.</string>
+
+    <string name="habits_empty_title">No habits yet</string>
+    <string name="habits_empty_body">Tap Add habit to set up your schedule, category, accent color, and optional reminder time.</string>
+    <string name="habit_starts_on">Starts on %1$s</string>
+    <string name="habit_not_scheduled_date">Not scheduled on this date</string>
+    <string name="label_current_streak">Current</string>
+    <string name="label_longest_streak">Best</string>
+    <string name="label_this_week">Week</string>
+    <string name="streak_days_short">%1$d-day streak</string>
+    <string name="streak_weeks_short">%1$d-week streak</string>
+
+    <string name="editor_title_create">New habit</string>
+    <string name="editor_title_edit">Edit habit</string>
+    <string name="editor_label_name">Habit name *</string>
+    <string name="editor_hint_name">e.g. Morning walk</string>
+    <string name="editor_label_description">Description (optional)</string>
+    <string name="editor_hint_description">Short cue, goal, or note</string>
+    <string name="editor_label_category">Category</string>
+    <string name="editor_label_icon">Icon</string>
+    <string name="editor_label_color">Accent color</string>
+    <string name="editor_label_frequency">Frequency</string>
+    <string name="frequency_daily">Daily</string>
+    <string name="frequency_weekdays">Weekdays</string>
+    <string name="frequency_weekly">Weekly</string>
+    <string name="frequency_daily_hint">Scheduled every day starting from the start date.</string>
+    <string name="frequency_weekly_target_label">Times per week</string>
+    <string name="editor_label_start_date">Start date</string>
+    <string name="editor_label_reminder">Reminder time</string>
+    <string name="editor_reminder_toggle">Schedule reminder notification</string>
+    <string name="editor_reminder_note">Scheduled with Android AlarmManager. Delivery timing can vary slightly under battery optimization or Doze mode.</string>
+    <string name="editor_reminder_permission_needed">Allow notifications so scheduled reminders can appear.</string>
+    <string name="editor_reminder_permission_denied">Notifications are disabled. Enable them in system settings to receive reminders.</string>
+    <string name="editor_untitled_habit">this habit</string>
+
+    <string name="categories_title">Categories</string>
+    <string name="categories_reorder_hint">Use arrows to reorder categories. Categories used by existing habits cannot be deleted.</string>
+    <string name="category_dialog_create">New category</string>
+    <string name="category_dialog_edit">Edit category</string>
+    <string name="category_label_name">Category name *</string>
+    <string name="category_unused">Unused</string>
+    <string name="category_habit_count">%1$d habit(s)</string>
+    <string name="category_in_use_title">Category is in use</string>
+    <string name="category_in_use_body">\"%1$s\" is referenced by %2$d habit(s). Reassign or delete those habits before deleting this category.</string>
+    <string name="delete_category_dialog_title">Delete category?</string>
+    <string name="delete_category_dialog_body">Delete \"%1$s\"? This cannot be undone.</string>
+
+    <string name="delete_habit_dialog_title">Delete habit?</string>
+    <string name="delete_habit_dialog_body">Delete \"%1$s\" and all of its completion history? This cannot be undone.</string>
+
+    <string name="notification_channel_name">Habit reminders</string>
+    <string name="notification_channel_description">Scheduled daily and weekly reminders for your habits</string>
+    <string name="notification_habit_default_body">Time for your %1$s habit.</string>
+
+    <string name="cd_mark_complete">Mark %1$s complete</string>
+    <string name="cd_mark_incomplete">Mark %1$s incomplete</string>
+    <string name="cd_previous_day">Previous day</string>
+    <string name="cd_next_day">Next day</string>
+    <string name="cd_move_up">Move up</string>
+    <string name="cd_move_down">Move down</string>
+
+    <string name="settings_categories_subtitle">Create, edit, reorder, or remove unused categories</string>
+    <string name="settings_placeholder_title">More settings</string>
+    <string name="settings_placeholder_body">Theme overrides and local backup options will be added in a future milestone.</string>
+</resources>

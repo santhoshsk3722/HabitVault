@@ -1,0 +1,215 @@
+package com.habitvault.app.presentation.navigation
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.habitvault.app.core.di.AppContainer
+import com.habitvault.app.presentation.categories.CategoriesScreen
+import com.habitvault.app.presentation.categories.CategoriesViewModel
+import com.habitvault.app.presentation.dashboard.DashboardScreen
+import com.habitvault.app.presentation.dashboard.DashboardViewModel
+import com.habitvault.app.presentation.editor.HabitEditorScreen
+import com.habitvault.app.presentation.editor.HabitEditorViewModel
+import com.habitvault.app.presentation.habits.HabitsScreen
+import com.habitvault.app.presentation.habits.HabitsViewModel
+import com.habitvault.app.presentation.settings.SettingsPlaceholderScreen
+
+private const val HABIT_EDITOR_ARG_ID = "habitId"
+private const val HABIT_EDITOR_ROUTE = "habit_editor?$HABIT_EDITOR_ARG_ID={$HABIT_EDITOR_ARG_ID}"
+private const val CATEGORIES_ROUTE = "categories"
+
+private fun habitEditorRoute(habitId: Long? = null): String =
+    if (habitId == null) "habit_editor" else "habit_editor?$HABIT_EDITOR_ARG_ID=$habitId"
+
+@Composable
+fun HabitVaultNavHost(
+    appContainer: AppContainer,
+    modifier: Modifier = Modifier
+) {
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentDestination = backStackEntry?.destination
+    val showBottomBar = HabitVaultDestination.entries.any { destination ->
+        currentDestination?.hierarchy?.any { it.route == destination.route } == true
+    }
+
+    Scaffold(
+        modifier = modifier,
+        bottomBar = {
+            if (showBottomBar) {
+                NavigationBar {
+                    HabitVaultDestination.entries.forEach { destination ->
+                        val selected = currentDestination?.hierarchy?.any {
+                            it.route == destination.route
+                        } == true
+                        val label = stringResource(destination.labelResId)
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                navController.navigate(destination.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = {
+                                Icon(
+                                    painter = painterResource(destination.iconResId),
+                                    contentDescription = label
+                                )
+                            },
+                            label = { Text(text = label) }
+                        )
+                    }
+                }
+            }
+        }
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = HabitVaultDestination.DASHBOARD.route,
+            modifier = Modifier.padding(innerPadding)
+        ) {
+            composable(HabitVaultDestination.DASHBOARD.route) {
+                val viewModel: DashboardViewModel = viewModel(
+                    factory = DashboardViewModel.Factory(
+                        observeDashboardSummaryUseCase = appContainer.observeDashboardSummaryUseCase,
+                        toggleHabitCompletionUseCase = appContainer.toggleHabitCompletionUseCase,
+                        currentDateProvider = appContainer.currentDateProvider
+                    )
+                )
+                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+                DashboardScreen(
+                    uiState = uiState,
+                    onAddHabit = { navController.navigate(habitEditorRoute()) },
+                    onEditHabit = { habitId -> navController.navigate(habitEditorRoute(habitId)) },
+                    onToggleHabit = viewModel::toggleHabitCompletion
+                )
+            }
+
+            composable(HabitVaultDestination.HABITS.route) {
+                val viewModel: HabitsViewModel = viewModel(
+                    factory = HabitsViewModel.Factory(
+                        observeHabitsWithProgressUseCase = appContainer.observeHabitsWithProgressUseCase,
+                        toggleHabitCompletionUseCase = appContainer.toggleHabitCompletionUseCase,
+                        deleteHabitUseCase = appContainer.deleteHabitUseCase,
+                        currentDateProvider = appContainer.currentDateProvider
+                    )
+                )
+                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+                HabitsScreen(
+                    uiState = uiState,
+                    onAddHabit = { navController.navigate(habitEditorRoute()) },
+                    onEditHabit = { habitId -> navController.navigate(habitEditorRoute(habitId)) },
+                    onToggleHabit = viewModel::toggleHabitCompletion,
+                    onRequestDelete = viewModel::requestDeleteHabit,
+                    onConfirmDelete = viewModel::confirmDeleteHabit,
+                    onDismissDelete = viewModel::dismissDeleteDialog,
+                    onSelectDate = viewModel::selectDate,
+                    onPreviousDay = viewModel::selectPreviousDay,
+                    onNextDay = viewModel::selectNextDay,
+                    onJumpToToday = viewModel::jumpToToday,
+                    onManageCategories = { navController.navigate(CATEGORIES_ROUTE) }
+                )
+            }
+
+            composable(HabitVaultDestination.SETTINGS.route) {
+                SettingsPlaceholderScreen(
+                    onManageCategories = { navController.navigate(CATEGORIES_ROUTE) }
+                )
+            }
+
+            composable(
+                route = HABIT_EDITOR_ROUTE,
+                arguments = listOf(
+                    navArgument(HABIT_EDITOR_ARG_ID) {
+                        type = NavType.LongType
+                        defaultValue = -1L
+                    }
+                )
+            ) { entry ->
+                val rawId = entry.arguments?.getLong(HABIT_EDITOR_ARG_ID) ?: -1L
+                val editingId = rawId.takeIf { it > 0L }
+                val viewModel: HabitEditorViewModel = viewModel(
+                    factory = HabitEditorViewModel.Factory(
+                        editingHabitId = editingId,
+                        habitRepository = appContainer.habitRepository,
+                        saveHabitUseCase = appContainer.saveHabitUseCase,
+                        deleteHabitUseCase = appContainer.deleteHabitUseCase
+                    )
+                )
+                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+                HabitEditorScreen(
+                    uiState = uiState,
+                    onNameChange = viewModel::onNameChange,
+                    onDescriptionChange = viewModel::onDescriptionChange,
+                    onCategorySelected = viewModel::onCategorySelected,
+                    onIconSelected = viewModel::onIconSelected,
+                    onColorSelected = viewModel::onColorSelected,
+                    onFrequencyTypeSelected = viewModel::onFrequencyTypeSelected,
+                    onToggleWeekday = viewModel::onToggleWeekday,
+                    onWeeklyTargetChange = viewModel::onWeeklyTargetChange,
+                    onReminderEnabledChange = viewModel::onReminderEnabledChange,
+                    onReminderTimeChange = viewModel::onReminderTimeChange,
+                    onStartDateChange = viewModel::onStartDateChange,
+                    onSave = viewModel::save,
+                    onCancel = { navController.popBackStack() },
+                    onRequestDelete = viewModel::requestDelete,
+                    onConfirmDelete = viewModel::confirmDelete,
+                    onDismissDelete = viewModel::dismissDeleteDialog,
+                    onManageCategories = { navController.navigate(CATEGORIES_ROUTE) },
+                    onFinished = { navController.popBackStack() }
+                )
+            }
+
+            composable(CATEGORIES_ROUTE) {
+                val viewModel: CategoriesViewModel = viewModel(
+                    factory = CategoriesViewModel.Factory(
+                        habitRepository = appContainer.habitRepository,
+                        saveCategoryUseCase = appContainer.saveCategoryUseCase,
+                        deleteCategoryUseCase = appContainer.deleteCategoryUseCase,
+                        reorderCategoriesUseCase = appContainer.reorderCategoriesUseCase
+                    )
+                )
+                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+                CategoriesScreen(
+                    uiState = uiState,
+                    onBack = { navController.popBackStack() },
+                    onAddCategory = viewModel::openCreateDialog,
+                    onEditCategory = viewModel::openEditDialog,
+                    onMoveUp = viewModel::moveCategoryUp,
+                    onMoveDown = viewModel::moveCategoryDown,
+                    onRequestDelete = viewModel::requestDeleteCategory,
+                    onConfirmDelete = viewModel::confirmDeleteCategory,
+                    onDismissDelete = viewModel::dismissDeleteDialog,
+                    onDialogNameChange = viewModel::onDialogNameChange,
+                    onDialogIconSelected = viewModel::onDialogIconSelected,
+                    onDialogColorSelected = viewModel::onDialogColorSelected,
+                    onSaveCategory = viewModel::saveCategory,
+                    onDismissEditorDialog = viewModel::dismissEditorDialog,
+                    onFeedbackShown = viewModel::consumeFeedback
+                )
+            }
+        }
+    }
+}

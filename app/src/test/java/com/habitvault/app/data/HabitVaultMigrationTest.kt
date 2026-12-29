@@ -1,0 +1,223 @@
+package com.habitvault.app.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.habitvault.app.data.local.HabitVaultDatabase
+import com.habitvault.app.data.local.entity.HabitCompletionLogEntity
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.io.File
+import java.time.LocalDate
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
+class HabitVaultMigrationTest {
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val dbFile: File = context.getDatabasePath("migration_test_${System.nanoTime()}.db")
+
+    @After
+    fun tearDown() {
+        dbFile.delete()
+    }
+
+    @Test
+    fun migrate1To3PreservesExistingHabitsSeedsCategoriesAndValidatesRoomSchema() = runTest {
+        val createdAtMillis = 1_767_000_000_000L
+        createDatabaseFromExportedSchema(
+            version = 1,
+            schemaFileName = "1.json",
+            seedData = { db ->
+                db.execSQL(
+                    """
+                    INSERT INTO `habits` (`id`, `name`, `description`, `is_archived`, `created_at_epoch_millis`)
+                    VALUES (42, 'Evening journal', 'Write 3 highlights', 0, $createdAtMillis)
+                    """.trimIndent()
+                )
+            }
+        )
+
+        val migratedRoomDb = Room.databaseBuilder(
+            context,
+            HabitVaultDatabase::class.java,
+            dbFile.absolutePath
+        )
+            .addMigrations(HabitVaultDatabase.MIGRATION_1_2, HabitVaultDatabase.MIGRATION_2_3)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val categories = migratedRoomDb.habitCategoryDao().observeAllCategories().first()
+            assertEquals(HabitVaultDatabase.DEFAULT_CATEGORIES.size, categories.size)
+            assertEquals("check", categories.first { it.id == 1L }.iconKey)
+            assertEquals("heart", categories.first { it.id == 2L }.iconKey)
+
+            val habits = migratedRoomDb.habitDao().observeActiveHabitsWithCategory().first()
+            assertEquals(1, habits.size)
+            val migrated = habits.first()
+            assertEquals(42L, migrated.habit.id)
+            assertEquals("Evening journal", migrated.habit.name)
+            assertEquals("Write 3 highlights", migrated.habit.description)
+            assertEquals(false, migrated.habit.isArchived)
+            assertEquals(createdAtMillis, migrated.habit.createdAtEpochMillis)
+            assertEquals(HabitVaultDatabase.DEFAULT_CATEGORY_ID, migrated.habit.categoryId)
+            assertEquals("General", migrated.categoryName)
+            assertEquals("DAILY", migrated.habit.frequencyType)
+            assertEquals(127, migrated.habit.weekdaysMask)
+            assertEquals(createdAtMillis / 86_400_000L, migrated.habit.startDateEpochDay)
+
+            val day = LocalDate.of(2026, 12, 29).toEpochDay()
+            val inserted = migratedRoomDb.habitCompletionLogDao().insertIgnoreDuplicate(
+                HabitCompletionLogEntity(
+                    habitId = 42L,
+                    dateEpochDay = day,
+                    completedAtEpochMillis = createdAtMillis
+                )
+            )
+            val duplicate = migratedRoomDb.habitCompletionLogDao().insertIgnoreDuplicate(
+                HabitCompletionLogEntity(
+                    habitId = 42L,
+                    dateEpochDay = day,
+                    completedAtEpochMillis = createdAtMillis + 1_000L
+                )
+            )
+            assertNotNull(inserted)
+            assertEquals(-1L, duplicate)
+            assertEquals(1, migratedRoomDb.habitCompletionLogDao().observeLogsForHabit(42L).first().size)
+        } finally {
+            migratedRoomDb.close()
+        }
+    }
+
+    @Test
+    fun migrate2To3PreservesUserCategoriesHabitsAndCompletionLogs() = runTest {
+        val createdAtMillis = 1_767_000_000_000L
+        val epochDay = LocalDate.of(2026, 12, 28).toEpochDay()
+        createDatabaseFromExportedSchema(
+            version = 2,
+            schemaFileName = "2.json",
+            seedData = { db ->
+                db.execSQL(
+                    """
+                    INSERT INTO `habit_categories` (`id`, `name`, `color_key`, `sort_order`)
+                    VALUES (1, 'General', 'slate', 0),
+                           (10, 'Custom Art', 'rose', 1)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `habits` (
+                        `id`, `name`, `description`, `is_archived`, `created_at_epoch_millis`,
+                        `category_id`, `icon_key`, `color_key`, `frequency_type`,
+                        `weekdays_mask`, `weekly_target_count`, `reminder_minutes_of_day`,
+                        `start_date_epoch_day`
+                    )
+                    VALUES (
+                        7, 'Sketching', '20 mins', 0, $createdAtMillis,
+                        10, 'star', 'rose', 'DAILY',
+                        127, 7, 540, $epochDay
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `habit_completion_logs` (`id`, `habit_id`, `date_epoch_day`, `completed_at_epoch_millis`)
+                    VALUES (99, 7, $epochDay, $createdAtMillis)
+                    """.trimIndent()
+                )
+            }
+        )
+
+        val migratedRoomDb = Room.databaseBuilder(
+            context,
+            HabitVaultDatabase::class.java,
+            dbFile.absolutePath
+        )
+            .addMigrations(HabitVaultDatabase.MIGRATION_2_3)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val categories = migratedRoomDb.habitCategoryDao().observeAllCategories().first()
+            assertEquals(2, categories.size)
+            assertEquals("check", categories.first { it.id == 1L }.iconKey)
+            val customCat = categories.first { it.id == 10L }
+            assertEquals("Custom Art", customCat.name)
+            assertEquals("star", customCat.iconKey)
+            assertEquals("rose", customCat.colorKey)
+
+            val habits = migratedRoomDb.habitDao().observeActiveHabitsWithCategory().first()
+            assertEquals(1, habits.size)
+            assertEquals("Sketching", habits.first().habit.name)
+            assertEquals("Custom Art", habits.first().categoryName)
+
+            val logs = migratedRoomDb.habitCompletionLogDao().observeLogsForHabit(7L).first()
+            assertEquals(1, logs.size)
+            assertEquals(epochDay, logs.first().dateEpochDay)
+        } finally {
+            migratedRoomDb.close()
+        }
+    }
+
+    private fun createDatabaseFromExportedSchema(
+        version: Int,
+        schemaFileName: String,
+        seedData: (SupportSQLiteDatabase) -> Unit
+    ) {
+        val schemaFile = File(
+            "schemas/com.habitvault.app.data.local.HabitVaultDatabase/$schemaFileName"
+        ).takeIf { it.exists() }
+            ?: File("app/schemas/com.habitvault.app.data.local.HabitVaultDatabase/$schemaFileName")
+
+        val schemaJson = JSONObject(schemaFile.readText()).getJSONObject("database")
+        val entities = schemaJson.getJSONArray("entities")
+        val setupQueries = schemaJson.getJSONArray("setupQueries")
+
+        val config = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbFile.absolutePath)
+            .callback(object : SupportSQLiteOpenHelper.Callback(version) {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    for (i in 0 until entities.length()) {
+                        val entity = entities.getJSONObject(i)
+                        val tableName = entity.getString("tableName")
+                        val sql = entity.getString("createSql").replace("\${TABLE_NAME}", tableName)
+                        db.execSQL(sql)
+                        val indices = entity.optJSONArray("indices")
+                        if (indices != null) {
+                            for (j in 0 until indices.length()) {
+                                val indexSql = indices.getJSONObject(j)
+                                    .getString("createSql")
+                                    .replace("\${TABLE_NAME}", tableName)
+                                db.execSQL(indexSql)
+                            }
+                        }
+                    }
+                    for (i in 0 until setupQueries.length()) {
+                        db.execSQL(setupQueries.getString(i))
+                    }
+                }
+
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+            })
+            .build()
+
+        val helper = FrameworkSQLiteOpenHelperFactory().create(config)
+        helper.writableDatabase.apply {
+            seedData(this)
+            close()
+        }
+        helper.close()
+    }
+}
