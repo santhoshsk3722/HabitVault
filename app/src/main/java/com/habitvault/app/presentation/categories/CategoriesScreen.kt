@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import com.habitvault.app.presentation.common.contrastingContentColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -447,7 +448,7 @@ private fun CategoryEditorDialog(
                                 Icon(
                                     painter = painterResource(R.drawable.ic_habit_check),
                                     contentDescription = color.label,
-                                    tint = Color.White,
+                                    tint = contrastingContentColor(swatch),
                                     modifier = Modifier.size(16.dp)
                                 )
                             }

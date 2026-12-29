@@ -4,6 +4,7 @@
 
     <string name="nav_dashboard">Dashboard</string>
     <string name="nav_habits">Habits</string>
+    <string name="nav_analytics">Analytics</string>
     <string name="nav_settings">Settings</string>
 
     <string name="action_add_habit">Add habit</string>
@@ -13,6 +14,9 @@
     <string name="action_cancel">Cancel</string>
     <string name="action_back">Back</string>
     <string name="action_edit">Edit</string>
+    <string name="action_archive">Archive</string>
+    <string name="action_unarchive">Unarchive</string>
+    <string name="action_restore">Restore</string>
     <string name="action_delete">Delete</string>
     <string name="action_ok">OK</string>
     <string name="action_change">Change</string>
@@ -37,6 +41,11 @@
 
     <string name="habits_empty_title">No habits yet</string>
     <string name="habits_empty_body">Tap Add habit to set up your schedule, category, accent color, and optional reminder time.</string>
+    <string name="habits_show_archived">Show archived habits (%1$d)</string>
+    <string name="habits_hide_archived">Hide archived habits (%1$d)</string>
+    <string name="label_archived">Archived</string>
+    <string name="archive_habit_dialog_title">Archive habit?</string>
+    <string name="archive_habit_dialog_body">Archive \"%1$s\"? Its completion history will be preserved, its reminder alarm cancelled, and it will be excluded from active analytics until restored.</string>
     <string name="habit_starts_on">Starts on %1$s</string>
     <string name="habit_not_scheduled_date">Not scheduled on this date</string>
     <string name="label_current_streak">Current</string>
@@ -94,7 +103,45 @@
     <string name="cd_mark_incomplete">Mark %1$s incomplete</string>
     <string name="cd_previous_day">Previous day</string>
     <string name="cd_next_day">Next day</string>
+    <string name="cd_previous_period">Previous period</string>
+    <string name="cd_next_period">Next period</string>
     <string name="cd_move_up">Move up</string>
+
+    <string name="analytics_period_week">Week</string>
+    <string name="analytics_period_month">Month</string>
+    <string name="analytics_loading">Calculating analytics…</string>
+    <string name="analytics_completion_rate_title">Completion rate</string>
+    <string name="analytics_completed_of_expected">%1$d of %2$d completed</string>
+    <string name="analytics_consistency_30d_label">30d consistency</string>
+    <string name="analytics_consistency_short">30d</string>
+    <string name="analytics_best_current_label">Top streak</string>
+    <string name="analytics_best_longest_label">Best streak</string>
+    <string name="analytics_habit_breakdown_title">Habit breakdown</string>
+    <string name="analytics_empty_title">No active habits yet</string>
+    <string name="analytics_empty_body">Create a habit and check in to see weekly, monthly, streak, and consistency metrics.</string>
+    <string name="analytics_archived_title">Archived habits</string>
+    <string name="analytics_archived_hint">Excluded from active completion rates, category scores, and streaks.</string>
+    <string name="analytics_archived_summary">%1$d done • %2$d best</string>
+    <string name="analytics_trend_chart_week_title">Daily completion trend</string>
+    <string name="analytics_trend_chart_month_title">Weekly completion trend</string>
+    <string name="analytics_trend_tap_hint">Tap a bar to inspect completed vs expected counts.</string>
+    <string name="analytics_trend_future">Future period</string>
+    <string name="analytics_trend_not_due">No completions expected</string>
+    <string name="analytics_trend_flexible_only">%1$d flexible completed</string>
+    <string name="analytics_trend_flexible_note">Flexible weekly habits count toward the weekly total above, not individual day targets.</string>
+    <string name="analytics_category_title">Category performance</string>
+    <string name="analytics_category_best_badge">Best</string>
+    <string name="analytics_category_habit_count">%1$d habit(s)</string>
+    <string name="analytics_heatmap_title">Completion calendar</string>
+    <string name="analytics_heatmap_less">Less</string>
+    <string name="analytics_heatmap_more">More</string>
+    <string name="analytics_heatmap_future_day">Future date — not included in stats.</string>
+    <string name="analytics_heatmap_before_start">Before any active habit start date.</string>
+    <string name="analytics_heatmap_none_scheduled">No habits scheduled on this date.</string>
+    <string name="analytics_heatmap_completed_list">Completed: %1$s</string>
+    <string name="analytics_heatmap_off_day_list">Off-day completed: %1$s</string>
+    <string name="analytics_heatmap_missed_list">Not completed: %1$s</string>
+    <string name="analytics_heatmap_optional_list">Flexible / not due: %1$s</string>
     <string name="cd_move_down">Move down</string>
 
     <string name="settings_categories_subtitle">Create, edit, reorder, or remove unused categories</string>

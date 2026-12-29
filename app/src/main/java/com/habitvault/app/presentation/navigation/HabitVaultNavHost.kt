@@ -25,6 +25,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.habitvault.app.core.di.AppContainer
+import com.habitvault.app.presentation.analytics.AnalyticsScreen
+import com.habitvault.app.presentation.analytics.AnalyticsViewModel
 import com.habitvault.app.presentation.categories.CategoriesScreen
 import com.habitvault.app.presentation.categories.CategoriesViewModel
 import com.habitvault.app.presentation.dashboard.DashboardScreen
@@ -118,7 +120,9 @@ fun HabitVaultNavHost(
                         observeHabitsWithProgressUseCase = appContainer.observeHabitsWithProgressUseCase,
                         toggleHabitCompletionUseCase = appContainer.toggleHabitCompletionUseCase,
                         deleteHabitUseCase = appContainer.deleteHabitUseCase,
-                        currentDateProvider = appContainer.currentDateProvider
+                        currentDateProvider = appContainer.currentDateProvider,
+                        habitRepository = appContainer.habitRepository,
+                        setHabitArchivedUseCase = appContainer.setHabitArchivedUseCase
                     )
                 )
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -130,11 +134,38 @@ fun HabitVaultNavHost(
                     onRequestDelete = viewModel::requestDeleteHabit,
                     onConfirmDelete = viewModel::confirmDeleteHabit,
                     onDismissDelete = viewModel::dismissDeleteDialog,
+                    onRequestArchive = viewModel::requestArchiveHabit,
+                    onConfirmArchive = viewModel::confirmArchiveHabit,
+                    onDismissArchive = viewModel::dismissArchiveDialog,
+                    onUnarchiveHabit = viewModel::unarchiveHabit,
+                    onToggleShowArchived = viewModel::toggleShowArchived,
                     onSelectDate = viewModel::selectDate,
                     onPreviousDay = viewModel::selectPreviousDay,
                     onNextDay = viewModel::selectNextDay,
                     onJumpToToday = viewModel::jumpToToday,
                     onManageCategories = { navController.navigate(CATEGORIES_ROUTE) }
+                )
+            }
+
+            composable(HabitVaultDestination.ANALYTICS.route) {
+                val viewModel: AnalyticsViewModel = viewModel(
+                    factory = AnalyticsViewModel.Factory(
+                        observeAnalyticsUseCase = appContainer.observeAnalyticsUseCase,
+                        currentDateProvider = appContainer.currentDateProvider,
+                        setHabitArchivedUseCase = appContainer.setHabitArchivedUseCase
+                    )
+                )
+                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+                AnalyticsScreen(
+                    uiState = uiState,
+                    onSelectPeriodType = viewModel::selectPeriodType,
+                    onPreviousPeriod = viewModel::selectPreviousPeriod,
+                    onNextPeriod = viewModel::selectNextPeriod,
+                    onSelectTrendBar = viewModel::selectTrendBar,
+                    onPreviousHeatmapMonth = viewModel::selectPreviousHeatmapMonth,
+                    onNextHeatmapMonth = viewModel::selectNextHeatmapMonth,
+                    onSelectCalendarDate = viewModel::selectCalendarDate,
+                    onUnarchiveHabit = viewModel::unarchiveHabit
                 )
             }
 

@@ -27,6 +27,16 @@ interface HabitDao {
         SELECT h.*, c.name AS category_name
         FROM habits h
         INNER JOIN habit_categories c ON c.id = h.category_id
+        ORDER BY h.is_archived ASC, h.created_at_epoch_millis DESC, h.id DESC
+        """
+    )
+    fun observeAllHabitsWithCategory(): Flow<List<HabitWithCategory>>
+
+    @Query(
+        """
+        SELECT h.*, c.name AS category_name
+        FROM habits h
+        INNER JOIN habit_categories c ON c.id = h.category_id
         WHERE h.id = :habitId
         LIMIT 1
         """
@@ -47,6 +57,9 @@ interface HabitDao {
 
     @Update
     suspend fun update(habit: HabitEntity): Int
+
+    @Query("UPDATE habits SET is_archived = :isArchived WHERE id = :habitId")
+    suspend fun setArchived(habitId: Long, isArchived: Boolean): Int
 
     @Query("DELETE FROM habits WHERE id = :habitId")
     suspend fun deleteById(habitId: Long): Int

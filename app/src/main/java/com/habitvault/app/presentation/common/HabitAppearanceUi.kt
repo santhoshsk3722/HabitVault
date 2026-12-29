@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import com.habitvault.app.R
 import com.habitvault.app.domain.model.HabitColor
 import com.habitvault.app.domain.model.HabitIcon
@@ -39,6 +40,9 @@ fun HabitColor.toAccentColor(darkTheme: Boolean = isSystemInDarkTheme()): Color 
 @Composable
 fun HabitColor.toContainerColor(darkTheme: Boolean = isSystemInDarkTheme()): Color =
     toAccentColor(darkTheme).copy(alpha = if (darkTheme) 0.22f else 0.14f)
+
+fun contrastingContentColor(background: Color): Color =
+    if (background.luminance() > 0.4f) Color(0xFF101816) else Color.White
 
 private val FullDateFormatter: DateTimeFormatter =
     DateTimeFormatter.ofPattern("EEEE, MMM d, yyyy", Locale.getDefault())

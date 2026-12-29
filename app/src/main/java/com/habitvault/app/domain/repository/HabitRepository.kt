@@ -17,6 +17,7 @@ sealed interface CategoryDeleteOutcome {
 
 interface HabitRepository {
     fun observeActiveHabits(): Flow<List<Habit>>
+    fun observeAllHabits(): Flow<List<Habit>> = observeActiveHabits()
     fun observeHabitById(habitId: Long): Flow<Habit?>
     fun observeCategories(): Flow<List<HabitCategory>>
     fun observeAllCompletionLogs(): Flow<List<HabitCompletionLog>>
@@ -27,6 +28,7 @@ interface HabitRepository {
 
     suspend fun createHabit(draft: HabitDraft): Long
     suspend fun updateHabit(habitId: Long, draft: HabitDraft)
+    suspend fun setHabitArchived(habitId: Long, archived: Boolean) = Unit
     suspend fun deleteHabit(habitId: Long)
 
     suspend fun createCategory(draft: HabitCategoryDraft): Long

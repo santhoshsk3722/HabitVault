@@ -26,6 +26,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -73,11 +79,17 @@ fun CompletionToggleButton(
     val accent = color.toAccentColor()
     val backgroundColor = if (completed) accent else Color.Transparent
     val borderColor = if (completed) accent else MaterialTheme.colorScheme.outline
+    val checkTint = contrastingContentColor(accent)
 
     Box(
         modifier = modifier
-            .size(40.dp)
+            .size(48.dp)
             .clip(CircleShape)
+            .semantics(mergeDescendants = true) {
+                this.contentDescription = contentDescription
+                this.role = Role.Checkbox
+                this.toggleableState = if (completed) ToggleableState.On else ToggleableState.Off
+            }
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -92,8 +104,8 @@ fun CompletionToggleButton(
             if (completed) {
                 Icon(
                     painter = painterResource(R.drawable.ic_habit_check),
-                    contentDescription = contentDescription,
-                    tint = Color.White,
+                    contentDescription = null,
+                    tint = checkTint,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -152,7 +164,7 @@ fun WeeklyHistoryStrip(
                         Icon(
                             painter = painterResource(R.drawable.ic_habit_check),
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = contrastingContentColor(accentColor),
                             modifier = Modifier.size(12.dp)
                         )
                     }

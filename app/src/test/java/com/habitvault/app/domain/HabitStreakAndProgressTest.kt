@@ -183,4 +183,24 @@ class HabitStreakAndProgressTest {
         assertEquals(DayCompletionStatus.FUTURE, history[3].status)      // Thu
         assertEquals(DayCompletionStatus.FUTURE, history[4].status)      // Fri
     }
+
+    @Test
+    fun streaksAndWeeklyCountIgnoreFutureDatesBeyondReferenceDate() {
+        val start = LocalDate.of(2026, 12, 28) // Monday
+        val wednesday = LocalDate.of(2026, 12, 30)
+        val daily = habit(startDate = start)
+        val completed = setOf(
+            LocalDate.of(2026, 12, 28),
+            LocalDate.of(2026, 12, 29),
+            LocalDate.of(2026, 12, 30),
+            LocalDate.of(2026, 12, 31), // future
+            LocalDate.of(2027, 1, 1)    // future
+        )
+
+        val progress = HabitStreakCalculator.calculateHabitWithProgress(daily, completed, wednesday)
+        assertEquals(3, progress.completedThisWeek)
+        assertEquals(3, progress.currentStreak)
+        assertEquals(3, progress.longestStreak)
+        assertEquals(DayCompletionStatus.FUTURE, progress.weeklyHistory[3].status)
+    }
 }

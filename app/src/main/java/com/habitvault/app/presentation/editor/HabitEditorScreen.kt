@@ -81,6 +81,7 @@ import com.habitvault.app.domain.model.HabitColor
 import com.habitvault.app.domain.model.HabitFrequencyType
 import com.habitvault.app.domain.model.HabitIcon
 import com.habitvault.app.presentation.common.DeleteHabitConfirmDialog
+import com.habitvault.app.presentation.common.contrastingContentColor
 import com.habitvault.app.presentation.common.toAccentColor
 import com.habitvault.app.presentation.common.toContainerColor
 import com.habitvault.app.presentation.common.toDisplayTime
@@ -372,7 +373,7 @@ fun HabitEditorScreen(
                                 Icon(
                                     painter = painterResource(R.drawable.ic_habit_check),
                                     contentDescription = color.label,
-                                    tint = Color.White,
+                                    tint = contrastingContentColor(swatchColor),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }

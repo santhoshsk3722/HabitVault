@@ -41,9 +41,13 @@ object HabitStreakCalculator {
         selectedDate: LocalDate
     ): HabitWithProgress {
         val weekStart = selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-        val weekEnd = weekStart.plusDays(6)
-        val completedThisWeek = completedDates.count { date ->
-            !date.isBefore(weekStart) && !date.isAfter(weekEnd) && !date.isBefore(habit.startDate)
+        val weekEnd = minOf(weekStart.plusDays(6), selectedDate)
+        val completedThisWeek = if (weekEnd.isBefore(weekStart)) {
+            0
+        } else {
+            completedDates.count { date ->
+                !date.isBefore(weekStart) && !date.isAfter(weekEnd) && !date.isBefore(habit.startDate)
+            }
         }
 
         return HabitWithProgress(
@@ -63,13 +67,15 @@ object HabitStreakCalculator {
         referenceDate: LocalDate
     ): Int {
         if (referenceDate.isBefore(habit.startDate)) return 0
+        val validDates = filterValidDates(completedDates, habit.startDate, referenceDate)
+        if (validDates.isEmpty()) return 0
 
         return when (habit.frequency.type) {
             HabitFrequencyType.CUSTOM_WEEKLY ->
-                calculateCurrentWeeklyStreak(habit, completedDates, referenceDate)
+                calculateCurrentWeeklyStreak(habit, validDates, referenceDate)
             HabitFrequencyType.DAILY,
             HabitFrequencyType.SELECTED_WEEKDAYS ->
-                calculateCurrentDayStreak(habit, completedDates, referenceDate)
+                calculateCurrentDayStreak(habit, validDates, referenceDate)
         }
     }
 
@@ -78,7 +84,8 @@ object HabitStreakCalculator {
         completedDates: Set<LocalDate>,
         referenceDate: LocalDate
     ): Int {
-        val validDates = completedDates.filter { !it.isBefore(habit.startDate) }.toSet()
+        if (referenceDate.isBefore(habit.startDate)) return 0
+        val validDates = filterValidDates(completedDates, habit.startDate, referenceDate)
         if (validDates.isEmpty()) return 0
 
         return when (habit.frequency.type) {
@@ -99,12 +106,12 @@ object HabitStreakCalculator {
         return (0L..6L).map { offset ->
             val date = monday.plusDays(offset)
             val status = when {
-                date in completedDates && !date.isBefore(habit.startDate) ->
-                    DayCompletionStatus.COMPLETED
                 date.isBefore(habit.startDate) ->
                     DayCompletionStatus.BEFORE_START
                 date.isAfter(referenceDate) ->
                     DayCompletionStatus.FUTURE
+                date in completedDates ->
+                    DayCompletionStatus.COMPLETED
                 habit.frequency.type == HabitFrequencyType.CUSTOM_WEEKLY ->
                     if (date == referenceDate) DayCompletionStatus.SCHEDULED else DayCompletionStatus.UNSCHEDULED
                 !habit.frequency.isScheduledOn(date) ->
@@ -118,12 +125,20 @@ object HabitStreakCalculator {
         }
     }
 
+    private fun filterValidDates(
+        completedDates: Set<LocalDate>,
+        startDate: LocalDate,
+        referenceDate: LocalDate
+    ): Set<LocalDate> = completedDates.filterTo(mutableSetOf()) { date ->
+        !date.isBefore(startDate) && !date.isAfter(referenceDate)
+    }
+
     private fun isEligibleOn(habit: Habit, date: LocalDate): Boolean =
         !date.isBefore(habit.startDate) && habit.frequency.isScheduledOn(date)
 
     private fun calculateCurrentDayStreak(
         habit: Habit,
-        completedDates: Set<LocalDate>,
+        validCompletedDates: Set<LocalDate>,
         referenceDate: LocalDate
     ): Int {
         if (habit.frequency.type == HabitFrequencyType.SELECTED_WEEKDAYS &&
@@ -134,14 +149,14 @@ object HabitStreakCalculator {
 
         var cursor = referenceDate
         // If referenceDate is scheduled but not yet checked off, allow yesterday's active streak to stand.
-        if (habit.frequency.isScheduledOn(cursor) && cursor !in completedDates) {
+        if (habit.frequency.isScheduledOn(cursor) && cursor !in validCompletedDates) {
             cursor = cursor.minusDays(1)
         }
 
         var streak = 0
         while (!cursor.isBefore(habit.startDate)) {
             if (habit.frequency.isScheduledOn(cursor)) {
-                if (cursor in completedDates) {
+                if (cursor in validCompletedDates) {
                     streak++
                 } else {
                     break
@@ -163,13 +178,11 @@ object HabitStreakCalculator {
             return 0
         }
 
-        val maxCompleted = validCompletedDates.maxOrNull() ?: return 0
-        val endDate = if (maxCompleted.isAfter(referenceDate)) maxCompleted else referenceDate
         var cursor = habit.startDate
         var current = 0
         var longest = 0
 
-        while (!cursor.isAfter(endDate)) {
+        while (!cursor.isAfter(referenceDate)) {
             if (habit.frequency.isScheduledOn(cursor)) {
                 if (cursor in validCompletedDates) {
                     current++
@@ -185,13 +198,12 @@ object HabitStreakCalculator {
 
     private fun calculateCurrentWeeklyStreak(
         habit: Habit,
-        completedDates: Set<LocalDate>,
+        validCompletedDates: Set<LocalDate>,
         referenceDate: LocalDate
     ): Int {
         val target = habit.frequency.weeklyTargetCount.coerceIn(1, 7)
         val startWeek = habit.startDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-        val countsByWeek = completedDates
-            .filter { !it.isBefore(habit.startDate) }
+        val countsByWeek = validCompletedDates
             .groupingBy { it.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }
             .eachCount()
 
@@ -219,18 +231,15 @@ object HabitStreakCalculator {
     ): Int {
         val target = habit.frequency.weeklyTargetCount.coerceIn(1, 7)
         val startWeek = habit.startDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val refWeek = referenceDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val countsByWeek = validCompletedDates
             .groupingBy { it.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }
             .eachCount()
 
-        val maxWeekFromLogs = countsByWeek.keys.maxOrNull() ?: return 0
-        val refWeek = referenceDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-        val endWeek = if (maxWeekFromLogs.isAfter(refWeek)) maxWeekFromLogs else refWeek
-
         var weekCursor = startWeek
         var current = 0
         var longest = 0
-        while (!weekCursor.isAfter(endWeek)) {
+        while (!weekCursor.isAfter(refWeek)) {
             if ((countsByWeek[weekCursor] ?: 0) >= target) {
                 current++
                 if (current > longest) longest = current

@@ -9,6 +9,9 @@ data class HabitsUiState(
     val today: LocalDate = LocalDate.now(),
     val isLoading: Boolean = true,
     val habits: List<HabitWithProgress> = emptyList(),
+    val archivedHabits: List<Habit> = emptyList(),
+    val showArchivedSection: Boolean = false,
+    val habitPendingArchive: Habit? = null,
     val habitPendingDelete: Habit? = null,
     val errorMessage: String? = null
 ) {

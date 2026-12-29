@@ -10,12 +10,14 @@ import com.habitvault.app.domain.reminder.HabitReminderScheduler
 import com.habitvault.app.domain.repository.HabitRepository
 import com.habitvault.app.domain.usecase.DeleteCategoryUseCase
 import com.habitvault.app.domain.usecase.DeleteHabitUseCase
+import com.habitvault.app.domain.usecase.ObserveAnalyticsUseCase
 import com.habitvault.app.domain.usecase.ObserveDashboardSummaryUseCase
 import com.habitvault.app.domain.usecase.ObserveHabitsUseCase
 import com.habitvault.app.domain.usecase.ObserveHabitsWithProgressUseCase
 import com.habitvault.app.domain.usecase.ReorderCategoriesUseCase
 import com.habitvault.app.domain.usecase.SaveCategoryUseCase
 import com.habitvault.app.domain.usecase.SaveHabitUseCase
+import com.habitvault.app.domain.usecase.SetHabitArchivedUseCase
 import com.habitvault.app.domain.usecase.ToggleHabitCompletionUseCase
 
 class AppContainer(context: Context) {
@@ -57,12 +59,20 @@ class AppContainer(context: Context) {
         ObserveDashboardSummaryUseCase(habitRepository)
     }
 
+    val observeAnalyticsUseCase: ObserveAnalyticsUseCase by lazy {
+        ObserveAnalyticsUseCase(habitRepository)
+    }
+
     val saveHabitUseCase: SaveHabitUseCase by lazy {
         SaveHabitUseCase(habitRepository, reminderScheduler)
     }
 
     val deleteHabitUseCase: DeleteHabitUseCase by lazy {
         DeleteHabitUseCase(habitRepository, reminderScheduler)
+    }
+
+    val setHabitArchivedUseCase: SetHabitArchivedUseCase by lazy {
+        SetHabitArchivedUseCase(habitRepository, reminderScheduler)
     }
 
     val toggleHabitCompletionUseCase: ToggleHabitCompletionUseCase by lazy {

@@ -4,9 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.habitvault.app.domain.model.Habit
+import com.habitvault.app.domain.repository.HabitRepository
 import com.habitvault.app.domain.time.CurrentDateProvider
 import com.habitvault.app.domain.usecase.DeleteHabitUseCase
 import com.habitvault.app.domain.usecase.ObserveHabitsWithProgressUseCase
+import com.habitvault.app.domain.usecase.SetHabitArchivedUseCase
 import com.habitvault.app.domain.usecase.ToggleHabitCompletionUseCase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,6 +17,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -24,17 +28,19 @@ class HabitsViewModel(
     observeHabitsWithProgressUseCase: ObserveHabitsWithProgressUseCase,
     private val toggleHabitCompletionUseCase: ToggleHabitCompletionUseCase,
     private val deleteHabitUseCase: DeleteHabitUseCase,
-    private val currentDateProvider: CurrentDateProvider
+    private val currentDateProvider: CurrentDateProvider,
+    private val habitRepository: HabitRepository? = null,
+    private val setHabitArchivedUseCase: SetHabitArchivedUseCase? = null
 ) : ViewModel() {
 
     private val initialToday = currentDateProvider.currentDate.value
     private var lastObservedToday: LocalDate = initialToday
     private val selectedDateFlow = MutableStateFlow(initialToday)
     private val pendingDeleteFlow = MutableStateFlow<Habit?>(null)
+    private val pendingArchiveFlow = MutableStateFlow<Habit?>(null)
+    private val showArchivedFlow = MutableStateFlow(false)
 
     init {
-        // When today rolls over (e.g. midnight or resume next morning), advance selectedDate
-        // automatically only if the user was viewing the previous "today".
         viewModelScope.launch {
             currentDateProvider.currentDate.collect { newToday ->
                 val previousToday = lastObservedToday
@@ -50,17 +56,27 @@ class HabitsViewModel(
         observeHabitsWithProgressUseCase(date)
     }
 
+    private val archivedHabitsFlow = habitRepository?.observeAllHabits()
+        ?.map { all -> all.filter { it.isArchived } }
+        ?: flowOf(emptyList())
+
     val uiState: StateFlow<HabitsUiState> = combine(
-        selectedDateFlow,
-        currentDateProvider.currentDate,
-        habitsForSelectedDate,
+        combine(selectedDateFlow, currentDateProvider.currentDate, habitsForSelectedDate) { d, t, h ->
+            Triple(d, t, h)
+        },
+        archivedHabitsFlow,
+        showArchivedFlow,
+        pendingArchiveFlow,
         pendingDeleteFlow
-    ) { selectedDate, today, habits, pendingDelete ->
+    ) { (selectedDate, today, habits), archived, showArchived, pendingArchive, pendingDelete ->
         HabitsUiState(
             selectedDate = selectedDate,
             today = today,
             isLoading = false,
             habits = habits,
+            archivedHabits = archived,
+            showArchivedSection = showArchived,
+            habitPendingArchive = pendingArchive,
             habitPendingDelete = pendingDelete
         )
     }
@@ -107,6 +123,34 @@ class HabitsViewModel(
         }
     }
 
+    fun toggleShowArchived() {
+        showArchivedFlow.value = !showArchivedFlow.value
+    }
+
+    fun requestArchiveHabit(habit: Habit) {
+        pendingArchiveFlow.value = habit
+    }
+
+    fun dismissArchiveDialog() {
+        pendingArchiveFlow.value = null
+    }
+
+    fun confirmArchiveHabit() {
+        val target = pendingArchiveFlow.value ?: return
+        val useCase = setHabitArchivedUseCase ?: return
+        pendingArchiveFlow.value = null
+        viewModelScope.launch {
+            useCase(target.id, archived = true)
+        }
+    }
+
+    fun unarchiveHabit(habitId: Long) {
+        val useCase = setHabitArchivedUseCase ?: return
+        viewModelScope.launch {
+            useCase(habitId, archived = false)
+        }
+    }
+
     fun requestDeleteHabit(habit: Habit) {
         pendingDeleteFlow.value = habit
     }
@@ -127,7 +171,9 @@ class HabitsViewModel(
         private val observeHabitsWithProgressUseCase: ObserveHabitsWithProgressUseCase,
         private val toggleHabitCompletionUseCase: ToggleHabitCompletionUseCase,
         private val deleteHabitUseCase: DeleteHabitUseCase,
-        private val currentDateProvider: CurrentDateProvider
+        private val currentDateProvider: CurrentDateProvider,
+        private val habitRepository: HabitRepository,
+        private val setHabitArchivedUseCase: SetHabitArchivedUseCase
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -136,7 +182,9 @@ class HabitsViewModel(
                     observeHabitsWithProgressUseCase = observeHabitsWithProgressUseCase,
                     toggleHabitCompletionUseCase = toggleHabitCompletionUseCase,
                     deleteHabitUseCase = deleteHabitUseCase,
-                    currentDateProvider = currentDateProvider
+                    currentDateProvider = currentDateProvider,
+                    habitRepository = habitRepository,
+                    setHabitArchivedUseCase = setHabitArchivedUseCase
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

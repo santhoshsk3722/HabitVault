@@ -74,6 +74,11 @@ fun HabitsScreen(
     onRequestDelete: (Habit) -> Unit,
     onConfirmDelete: () -> Unit,
     onDismissDelete: () -> Unit,
+    onRequestArchive: (Habit) -> Unit = {},
+    onConfirmArchive: () -> Unit = {},
+    onDismissArchive: () -> Unit = {},
+    onUnarchiveHabit: (Long) -> Unit = {},
+    onToggleShowArchived: () -> Unit = {},
     onSelectDate: (LocalDate) -> Unit,
     onPreviousDay: () -> Unit,
     onNextDay: () -> Unit,
@@ -236,7 +241,47 @@ fun HabitsScreen(
                             selectedDate = uiState.selectedDate,
                             onToggle = { onToggleHabit(item.habit.id) },
                             onEdit = { onEditHabit(item.habit.id) },
+                            onArchive = { onRequestArchive(item.habit) },
                             onDelete = { onRequestDelete(item.habit) }
+                        )
+                    }
+                }
+            }
+
+            if (uiState.archivedHabits.isNotEmpty()) {
+                item(key = "archived_toggle") {
+                    TextButton(
+                        onClick = onToggleShowArchived,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                if (uiState.showArchivedSection) R.drawable.ic_arrow_up
+                                else R.drawable.ic_arrow_down
+                            ),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (uiState.showArchivedSection) {
+                                stringResource(R.string.habits_hide_archived, uiState.archivedHabits.size)
+                            } else {
+                                stringResource(R.string.habits_show_archived, uiState.archivedHabits.size)
+                            }
+                        )
+                    }
+                }
+
+                if (uiState.showArchivedSection) {
+                    items(
+                        items = uiState.archivedHabits,
+                        key = { "archived_${it.id}" }
+                    ) { archived ->
+                        ArchivedHabitCard(
+                            habit = archived,
+                            onUnarchive = { onUnarchiveHabit(archived.id) },
+                            onDelete = { onRequestDelete(archived) }
                         )
                     }
                 }
@@ -275,6 +320,24 @@ fun HabitsScreen(
         ) {
             DatePicker(state = datePickerState)
         }
+    }
+
+    uiState.habitPendingArchive?.let { habit ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = onDismissArchive,
+            title = { Text(text = stringResource(R.string.archive_habit_dialog_title)) },
+            text = { Text(text = stringResource(R.string.archive_habit_dialog_body, habit.name)) },
+            confirmButton = {
+                TextButton(onClick = onConfirmArchive) {
+                    Text(text = stringResource(R.string.action_archive))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissArchive) {
+                    Text(text = stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 
     uiState.habitPendingDelete?.let { habit ->
@@ -354,6 +417,7 @@ private fun HabitDetailCard(
     selectedDate: LocalDate,
     onToggle: () -> Unit,
     onEdit: () -> Unit,
+    onArchive: () -> Unit,
     onDelete: () -> Unit
 ) {
     val habit = item.habit
@@ -483,6 +547,15 @@ private fun HabitDetailCard(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                TextButton(onClick = onArchive) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_archive),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(text = stringResource(R.string.action_archive))
+                }
                 TextButton(onClick = onEdit) {
                     Icon(
                         painter = painterResource(R.drawable.ic_edit),
@@ -505,6 +578,63 @@ private fun HabitDetailCard(
                         color = MaterialTheme.colorScheme.error
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArchivedHabitCard(
+    habit: Habit,
+    onUnarchive: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            HabitIconBadge(icon = habit.icon, color = habit.color, size = 38.dp)
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = habit.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${habit.categoryName} • ${stringResource(R.string.label_archived)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            TextButton(onClick = onUnarchive) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_unarchive),
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(text = stringResource(R.string.action_restore))
+            }
+            IconButton(onClick = onDelete) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_delete),
+                    contentDescription = stringResource(R.string.action_delete),
+                    tint = MaterialTheme.colorScheme.error
+                )
             }
         }
     }

@@ -33,6 +33,11 @@ class HabitRepositoryImpl(
             rows.map { it.toDomain() }
         }
 
+    override fun observeAllHabits(): Flow<List<Habit>> =
+        habitDao.observeAllHabitsWithCategory().map { rows ->
+            rows.map { it.toDomain() }
+        }
+
     override fun observeHabitById(habitId: Long): Flow<Habit?> =
         habitDao.observeHabitWithCategoryById(habitId).map { row ->
             row?.toDomain()
@@ -116,6 +121,10 @@ class HabitRepositoryImpl(
             startDateEpochDay = draft.startDate.toEpochDay()
         )
         habitDao.update(updated)
+    }
+
+    override suspend fun setHabitArchived(habitId: Long, archived: Boolean) {
+        habitDao.setArchived(habitId, archived)
     }
 
     override suspend fun deleteHabit(habitId: Long) {
