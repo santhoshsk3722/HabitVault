@@ -2,6 +2,7 @@ package com.habitvault.app.domain.usecase
 
 import com.habitvault.app.domain.model.HabitDraft
 import com.habitvault.app.domain.model.HabitFrequencyType
+import com.habitvault.app.domain.model.HabitTrackingType
 import com.habitvault.app.domain.reminder.HabitReminderScheduler
 import com.habitvault.app.domain.repository.HabitRepository
 
@@ -9,7 +10,8 @@ sealed interface SaveHabitResult {
     data class Success(val habitId: Long) : SaveHabitResult
     data class ValidationError(
         val nameError: String? = null,
-        val scheduleError: String? = null
+        val scheduleError: String? = null,
+        val targetError: String? = null
     ) : SaveHabitResult
 }
 
@@ -35,16 +37,44 @@ class SaveHabitUseCase(
             HabitFrequencyType.DAILY -> null
         }
 
-        if (nameError != null || scheduleError != null) {
+        val targetError = when (draft.trackingType) {
+            HabitTrackingType.STANDARD -> null
+            HabitTrackingType.NUMERIC -> {
+                when {
+                    draft.targetValueScaled == null || draft.targetValueScaled <= 0L ->
+                        "Enter a daily target greater than 0."
+                    draft.targetUnit.trim().isEmpty() ->
+                        "Choose or enter a unit (e.g. ml, pages, steps)."
+                    else -> null
+                }
+            }
+            HabitTrackingType.DURATION -> {
+                if (draft.targetValueScaled == null || draft.targetValueScaled <= 0L) {
+                    "Enter a target duration greater than 0 minutes."
+                } else {
+                    null
+                }
+            }
+        }
+
+        if (nameError != null || scheduleError != null || targetError != null) {
             return SaveHabitResult.ValidationError(
                 nameError = nameError,
-                scheduleError = scheduleError
+                scheduleError = scheduleError,
+                targetError = targetError
             )
         }
 
         val sanitizedDraft = draft.copy(
             name = trimmedName,
-            description = draft.description.trim()
+            description = draft.description.trim(),
+            targetValueScaled = if (draft.trackingType.isMeasurable) draft.targetValueScaled else null,
+            targetUnit = when (draft.trackingType) {
+                HabitTrackingType.STANDARD -> ""
+                HabitTrackingType.DURATION -> "min"
+                HabitTrackingType.NUMERIC -> draft.targetUnit.trim()
+            },
+            targetDescription = if (draft.trackingType.isMeasurable) draft.targetDescription.trim() else ""
         )
 
         val id = if (editingHabitId == null) {

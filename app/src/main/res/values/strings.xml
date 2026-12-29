@@ -229,4 +229,14 @@
     <string name="widget_preview_habit_1_sub">Fitness</string>
     <string name="widget_preview_habit_2">Deep work</string>
     <string name="widget_preview_habit_2_sub">Focus • 3/3 this week • Goal met</string>
+
+    <string name="editor_label_tracking_type">Tracking type</string>
+    <string name="editor_tracking_standard_hint">Simple daily check-off (done / not done).</string>
+    <string name="editor_tracking_numeric_hint">Track incremental amounts (e.g. 2,000 ml, 30 pages, ₹500).</string>
+    <string name="editor_tracking_duration_hint">Track time spent with quick-add or a built-in timer.</string>
+    <string name="editor_label_daily_target">Daily target *</string>
+    <string name="editor_label_unit">Unit *</string>
+    <string name="editor_label_target_description">Target note (optional)</string>
+    <string name="timer_background_note">Timer uses saved timestamps so it survives app switching without a background service. No background alarm plays while closed.</string>
+    <string name="action_log_progress">Log progress</string>
 </resources>

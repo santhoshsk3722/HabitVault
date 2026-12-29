@@ -3,6 +3,7 @@ package com.habitvault.app.data.mapper
 import com.habitvault.app.data.local.entity.HabitCategoryEntity
 import com.habitvault.app.data.local.entity.HabitCategoryWithCount
 import com.habitvault.app.data.local.entity.HabitCompletionLogEntity
+import com.habitvault.app.data.local.entity.HabitProgressEntryEntity
 import com.habitvault.app.data.local.entity.HabitRoutineEntity
 import com.habitvault.app.data.local.entity.HabitRoutineWithCount
 import com.habitvault.app.data.local.entity.HabitWithCategory
@@ -12,7 +13,9 @@ import com.habitvault.app.domain.model.HabitColor
 import com.habitvault.app.domain.model.HabitCompletionLog
 import com.habitvault.app.domain.model.HabitFrequency
 import com.habitvault.app.domain.model.HabitIcon
+import com.habitvault.app.domain.model.HabitProgressEntry
 import com.habitvault.app.domain.model.HabitRoutine
+import com.habitvault.app.domain.model.HabitTrackingType
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -38,7 +41,11 @@ fun HabitWithCategory.toDomain(): Habit = Habit(
     createdAtEpochMillis = habit.createdAtEpochMillis,
     routineId = habit.routineId,
     routineName = routineName,
-    routineSortOrder = habit.routineSortOrder
+    routineSortOrder = habit.routineSortOrder,
+    trackingType = HabitTrackingType.fromKey(habit.trackingType),
+    targetValueScaled = habit.targetValueScaled,
+    targetUnit = habit.targetUnit,
+    targetDescription = habit.targetDescription
 )
 
 fun HabitCategoryEntity.toDomain(habitCount: Int = 0): HabitCategory = HabitCategory(
@@ -76,4 +83,13 @@ fun HabitCompletionLogEntity.toDomain(): HabitCompletionLog = HabitCompletionLog
     habitId = habitId,
     date = LocalDate.ofEpochDay(dateEpochDay),
     completedAtEpochMillis = completedAtEpochMillis
+)
+
+fun HabitProgressEntryEntity.toDomain(): HabitProgressEntry = HabitProgressEntry(
+    id = id,
+    habitId = habitId,
+    date = LocalDate.ofEpochDay(dateEpochDay),
+    valueScaled = valueScaled,
+    note = note,
+    createdAtEpochMillis = createdAtEpochMillis
 )

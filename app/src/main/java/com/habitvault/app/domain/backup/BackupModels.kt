@@ -35,7 +35,20 @@ data class BackupHabit(
     val reminderMinutesOfDay: Int?,
     val startDateEpochDay: Long,
     val routineId: Long? = null,
-    val routineSortOrder: Int = 0
+    val routineSortOrder: Int = 0,
+    val trackingType: String = "STANDARD",
+    val targetValueScaled: Long? = null,
+    val targetUnit: String = "",
+    val targetDescription: String = ""
+)
+
+data class BackupProgressEntry(
+    val id: Long,
+    val habitId: Long,
+    val dateEpochDay: Long,
+    val valueScaled: Long,
+    val note: String,
+    val createdAtEpochMillis: Long
 )
 
 data class BackupCompletionLog(
@@ -61,6 +74,7 @@ data class BackupPayload(
     val routines: List<BackupRoutine> = emptyList(),
     val habits: List<BackupHabit>,
     val completionLogs: List<BackupCompletionLog>,
+    val progressEntries: List<BackupProgressEntry> = emptyList(),
     val preferences: BackupPreferences = BackupPreferences()
 ) {
     fun toSummary(): BackupSummary = BackupSummary(
@@ -69,6 +83,7 @@ data class BackupPayload(
         habitCount = habits.size,
         archivedHabitCount = habits.count { it.isArchived },
         completionLogCount = completionLogs.size,
+        progressEntryCount = progressEntries.size,
         exportedAtEpochMillis = exportedAtEpochMillis,
         appVersionName = appVersionName
     )
@@ -76,7 +91,7 @@ data class BackupPayload(
     companion object {
         const val FORMAT_ID = "habitvault-backup"
         const val CURRENT_BACKUP_VERSION = 1
-        const val CURRENT_DB_SCHEMA_VERSION = 4
+        const val CURRENT_DB_SCHEMA_VERSION = 5
     }
 }
 
@@ -87,7 +102,8 @@ data class BackupSummary(
     val completionLogCount: Int,
     val exportedAtEpochMillis: Long,
     val appVersionName: String,
-    val routineCount: Int = 0
+    val routineCount: Int = 0,
+    val progressEntryCount: Int = 0
 )
 
 sealed interface BackupParseResult {

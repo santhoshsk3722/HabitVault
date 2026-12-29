@@ -2,6 +2,7 @@ package com.habitvault.app.domain.logic
 
 import com.habitvault.app.domain.model.DailyProgressSummary
 import com.habitvault.app.domain.model.Habit
+import com.habitvault.app.domain.model.HabitProgressEntry
 import com.habitvault.app.domain.model.HabitRoutine
 import com.habitvault.app.domain.model.HabitWithProgress
 import java.time.LocalDate
@@ -36,7 +37,8 @@ object RoutinePlannerCalculator {
         nowTime: LocalTime,
         routines: List<HabitRoutine>,
         habits: List<Habit>,
-        completedDatesByHabit: Map<Long, Set<LocalDate>>
+        completedDatesByHabit: Map<Long, Set<LocalDate>>,
+        entriesOnDateByHabit: Map<Long, List<HabitProgressEntry>> = emptyMap()
     ): DailyPlannerSnapshot {
         val activeHabits = habits.filter { !it.isArchived }
         val completedIdsOnDate = completedDatesByHabit
@@ -52,10 +54,20 @@ object RoutinePlannerCalculator {
 
         val scheduledWithProgress = activeHabits
             .map { habit ->
-                HabitStreakCalculator.calculateHabitWithProgress(
+                val base = HabitStreakCalculator.calculateHabitWithProgress(
                     habit = habit,
                     completedDates = completedDatesByHabit[habit.id].orEmpty(),
                     selectedDate = date
+                )
+                val habitEntries = entriesOnDateByHabit[habit.id].orEmpty()
+                val measurable = HabitProgressCalculator.calculateDailySummary(
+                    habit = habit,
+                    entries = habitEntries,
+                    date = date
+                )
+                base.copy(
+                    measurableProgress = measurable,
+                    entriesOnSelectedDate = habitEntries
                 )
             }
             .filter { it.isScheduledOnSelectedDate }

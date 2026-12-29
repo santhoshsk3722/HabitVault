@@ -57,7 +57,8 @@ class HabitVaultMigrationTest {
             .addMigrations(
                 HabitVaultDatabase.MIGRATION_1_2,
                 HabitVaultDatabase.MIGRATION_2_3,
-                HabitVaultDatabase.MIGRATION_3_4
+                HabitVaultDatabase.MIGRATION_3_4,
+                HabitVaultDatabase.MIGRATION_4_5
             )
             .allowMainThreadQueries()
             .build()
@@ -149,7 +150,11 @@ class HabitVaultMigrationTest {
             HabitVaultDatabase::class.java,
             dbFile.absolutePath
         )
-            .addMigrations(HabitVaultDatabase.MIGRATION_2_3, HabitVaultDatabase.MIGRATION_3_4)
+            .addMigrations(
+                HabitVaultDatabase.MIGRATION_2_3,
+                HabitVaultDatabase.MIGRATION_3_4,
+                HabitVaultDatabase.MIGRATION_4_5
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -219,7 +224,10 @@ class HabitVaultMigrationTest {
             HabitVaultDatabase::class.java,
             dbFile.absolutePath
         )
-            .addMigrations(HabitVaultDatabase.MIGRATION_3_4)
+            .addMigrations(
+                HabitVaultDatabase.MIGRATION_3_4,
+                HabitVaultDatabase.MIGRATION_4_5
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -256,6 +264,106 @@ class HabitVaultMigrationTest {
             val afterDelete = migratedRoomDb.habitDao().getById(11L)
             assertNotNull(afterDelete)
             assertEquals(null, afterDelete!!.routineId)
+        } finally {
+            migratedRoomDb.close()
+        }
+    }
+
+    @Test
+    fun migrate4To5AddsProgressEntriesAndPreservesRoutinesHabitsAndLogs() = runTest {
+        val createdAtMillis = 1_767_000_000_000L
+        val epochDay = LocalDate.of(2026, 12, 29).toEpochDay()
+        createDatabaseFromExportedSchema(
+            version = 4,
+            schemaFileName = "4.json",
+            seedData = { db ->
+                db.execSQL(
+                    """
+                    INSERT INTO `habit_categories` (`id`, `name`, `icon_key`, `color_key`, `sort_order`)
+                    VALUES (1, 'General', 'check', 'slate', 0),
+                           (2, 'Health', 'heart', 'emerald', 1)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `habit_routines` (
+                        `id`, `name`, `description`, `icon_key`, `color_key`,
+                        `sort_order`, `start_time_minutes`, `end_time_minutes`, `created_at_epoch_millis`
+                    )
+                    VALUES (
+                        5, 'Morning Productivity', 'Start strong', 'flame', 'amber',
+                        0, 360, 540, $createdAtMillis
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `habits` (
+                        `id`, `name`, `description`, `is_archived`, `created_at_epoch_millis`,
+                        `category_id`, `icon_key`, `color_key`, `frequency_type`,
+                        `weekdays_mask`, `weekly_target_count`, `reminder_minutes_of_day`,
+                        `start_date_epoch_day`, `routine_id`, `routine_sort_order`
+                    )
+                    VALUES (
+                        21, 'Drink Water', 'Stay hydrated', 0, $createdAtMillis,
+                        2, 'heart', 'teal', 'DAILY',
+                        127, 7, 480, $epochDay, 5, 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `habit_completion_logs` (`id`, `habit_id`, `date_epoch_day`, `completed_at_epoch_millis`)
+                    VALUES (701, 21, $epochDay, $createdAtMillis)
+                    """.trimIndent()
+                )
+            }
+        )
+
+        val migratedRoomDb = Room.databaseBuilder(
+            context,
+            HabitVaultDatabase::class.java,
+            dbFile.absolutePath
+        )
+            .addMigrations(HabitVaultDatabase.MIGRATION_4_5)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val routines = migratedRoomDb.habitRoutineDao().getAllRoutines()
+            assertEquals(1, routines.size)
+            assertEquals("Morning Productivity", routines.first().name)
+
+            val habits = migratedRoomDb.habitDao().observeActiveHabitsWithCategory().first()
+            assertEquals(1, habits.size)
+            val h = habits.first()
+            assertEquals(21L, h.habit.id)
+            assertEquals("Drink Water", h.habit.name)
+            assertEquals(5L, h.habit.routineId)
+            assertEquals(0, h.habit.routineSortOrder)
+            assertEquals(480, h.habit.reminderMinutesOfDay)
+            assertEquals("STANDARD", h.habit.trackingType)
+            assertEquals(null, h.habit.targetValueScaled)
+            assertEquals("", h.habit.targetUnit)
+            assertEquals("", h.habit.targetDescription)
+
+            val logs = migratedRoomDb.habitCompletionLogDao().observeLogsForHabit(21L).first()
+            assertEquals(1, logs.size)
+            assertEquals(701L, logs.first().id)
+
+            // Verify new `habit_progress_entries` table accepts inserts and cascades on habit delete.
+            val entryId = migratedRoomDb.habitProgressEntryDao().insert(
+                com.habitvault.app.data.local.entity.HabitProgressEntryEntity(
+                    habitId = 21L,
+                    dateEpochDay = epochDay,
+                    valueScaled = 500_000L,
+                    note = "Morning glass",
+                    createdAtEpochMillis = createdAtMillis + 5_000L
+                )
+            )
+            assertEquals(500_000L, migratedRoomDb.habitProgressEntryDao().getById(entryId)?.valueScaled)
+            migratedRoomDb.habitDao().deleteById(21L)
+            assertEquals(null, migratedRoomDb.habitProgressEntryDao().getById(entryId))
         } finally {
             migratedRoomDb.close()
         }

@@ -16,5 +16,6 @@ data class DashboardUiState(
     ),
     val todayHabits: List<HabitWithProgress> = emptyList(),
     val otherActiveHabitsCount: Int = 0,
+    val progressDialogHabitId: Long? = null,
     val errorMessage: String? = null
 )

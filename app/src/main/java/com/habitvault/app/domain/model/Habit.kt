@@ -18,5 +18,9 @@ data class Habit(
     val createdAtEpochMillis: Long,
     val routineId: Long? = null,
     val routineName: String? = null,
-    val routineSortOrder: Int = 0
+    val routineSortOrder: Int = 0,
+    val trackingType: HabitTrackingType = HabitTrackingType.STANDARD,
+    val targetValueScaled: Long? = null,
+    val targetUnit: String = "",
+    val targetDescription: String = ""
 )

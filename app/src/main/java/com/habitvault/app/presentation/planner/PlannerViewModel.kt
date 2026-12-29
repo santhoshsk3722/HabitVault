@@ -11,8 +11,10 @@ import com.habitvault.app.domain.model.HabitRoutine
 import com.habitvault.app.domain.model.HabitRoutineDraft
 import com.habitvault.app.domain.model.RoutineTemplate
 import com.habitvault.app.domain.time.CurrentDateProvider
+import com.habitvault.app.domain.usecase.AddProgressEntryUseCase
 import com.habitvault.app.domain.usecase.AssignHabitToRoutineUseCase
 import com.habitvault.app.domain.usecase.CompleteRoutineUseCase
+import com.habitvault.app.domain.usecase.DeleteProgressEntryUseCase
 import com.habitvault.app.domain.usecase.DeleteRoutineUseCase
 import com.habitvault.app.domain.usecase.ObserveDailyPlannerUseCase
 import com.habitvault.app.domain.usecase.ReorderHabitsInRoutineUseCase
@@ -20,6 +22,7 @@ import com.habitvault.app.domain.usecase.ReorderRoutinesUseCase
 import com.habitvault.app.domain.usecase.SaveRoutineResult
 import com.habitvault.app.domain.usecase.SaveRoutineUseCase
 import com.habitvault.app.domain.usecase.ToggleHabitCompletionUseCase
+import com.habitvault.app.domain.usecase.UpdateProgressEntryUseCase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -42,7 +45,10 @@ class PlannerViewModel(
     private val assignHabitToRoutineUseCase: AssignHabitToRoutineUseCase,
     private val reorderHabitsInRoutineUseCase: ReorderHabitsInRoutineUseCase,
     private val completeRoutineUseCase: CompleteRoutineUseCase,
-    private val toggleHabitCompletionUseCase: ToggleHabitCompletionUseCase
+    private val toggleHabitCompletionUseCase: ToggleHabitCompletionUseCase,
+    private val addProgressEntryUseCase: AddProgressEntryUseCase? = null,
+    private val updateProgressEntryUseCase: UpdateProgressEntryUseCase? = null,
+    private val deleteProgressEntryUseCase: DeleteProgressEntryUseCase? = null
 ) : ViewModel() {
 
     private val dialogStateFlow = MutableStateFlow<RoutineEditorDialogState?>(null)
@@ -50,6 +56,7 @@ class PlannerViewModel(
     private val pendingDeleteFlow = MutableStateFlow<HabitRoutine?>(null)
     private val pendingCompleteFlow = MutableStateFlow<RoutinePlannerGroup?>(null)
     private val pendingMoveHabitFlow = MutableStateFlow<Habit?>(null)
+    private val progressDialogHabitIdFlow = MutableStateFlow<Long?>(null)
     private val feedbackFlow = MutableStateFlow<String?>(null)
 
     private val plannerSnapshotFlow = currentDateProvider.currentDate
@@ -58,8 +65,13 @@ class PlannerViewModel(
     val uiState: StateFlow<PlannerUiState> = combine(
         combine(currentDateProvider.currentDate, plannerSnapshotFlow) { today, snapshot -> today to snapshot },
         combine(dialogStateFlow, showTemplatesFlow, pendingDeleteFlow) { d, t, del -> Triple(d, t, del) },
-        combine(pendingCompleteFlow, pendingMoveHabitFlow, feedbackFlow) { comp, move, fb -> Triple(comp, move, fb) }
-    ) { (today, snapshot), (editorDialog, showTemplates, pendingDelete), (pendingComplete, pendingMove, feedback) ->
+        combine(
+            combine(pendingCompleteFlow, pendingMoveHabitFlow) { comp, move -> comp to move },
+            combine(feedbackFlow, progressDialogHabitIdFlow) { fb, dialogId -> fb to dialogId }
+        ) { cm, fd -> cm to fd }
+    ) { (today, snapshot), (editorDialog, showTemplates, pendingDelete), (compMove, fbDialog) ->
+        val (pendingComplete, pendingMove) = compMove
+        val (feedback, dialogHabitId) = fbDialog
         PlannerUiState(
             today = today,
             isLoading = false,
@@ -70,6 +82,7 @@ class PlannerViewModel(
             pendingDeleteRoutine = pendingDelete,
             pendingCompleteGroup = pendingComplete,
             pendingMoveHabit = pendingMove,
+            progressDialogHabitId = dialogHabitId,
             feedbackMessage = feedback
         )
     }
@@ -297,6 +310,36 @@ class PlannerViewModel(
         feedbackFlow.value = null
     }
 
+    fun openProgressDialog(habitId: Long) {
+        progressDialogHabitIdFlow.value = habitId
+    }
+
+    fun dismissProgressDialog() {
+        progressDialogHabitIdFlow.value = null
+    }
+
+    fun addProgressEntry(habitId: Long, valueScaled: Long, note: String) {
+        val useCase = addProgressEntryUseCase ?: return
+        val today = currentDateProvider.currentDate.value
+        viewModelScope.launch {
+            useCase(habitId, today, valueScaled, note)
+        }
+    }
+
+    fun updateProgressEntry(entryId: Long, valueScaled: Long, note: String) {
+        val useCase = updateProgressEntryUseCase ?: return
+        viewModelScope.launch {
+            useCase(entryId, valueScaled, note)
+        }
+    }
+
+    fun deleteProgressEntry(entryId: Long) {
+        val useCase = deleteProgressEntryUseCase ?: return
+        viewModelScope.launch {
+            useCase(entryId)
+        }
+    }
+
     private fun MutableList<Long>.swap(a: Int, b: Int) {
         val tmp = this[a]
         this[a] = this[b]
@@ -312,7 +355,10 @@ class PlannerViewModel(
         private val assignHabitToRoutineUseCase: AssignHabitToRoutineUseCase,
         private val reorderHabitsInRoutineUseCase: ReorderHabitsInRoutineUseCase,
         private val completeRoutineUseCase: CompleteRoutineUseCase,
-        private val toggleHabitCompletionUseCase: ToggleHabitCompletionUseCase
+        private val toggleHabitCompletionUseCase: ToggleHabitCompletionUseCase,
+        private val addProgressEntryUseCase: AddProgressEntryUseCase? = null,
+        private val updateProgressEntryUseCase: UpdateProgressEntryUseCase? = null,
+        private val deleteProgressEntryUseCase: DeleteProgressEntryUseCase? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -326,7 +372,10 @@ class PlannerViewModel(
                     assignHabitToRoutineUseCase = assignHabitToRoutineUseCase,
                     reorderHabitsInRoutineUseCase = reorderHabitsInRoutineUseCase,
                     completeRoutineUseCase = completeRoutineUseCase,
-                    toggleHabitCompletionUseCase = toggleHabitCompletionUseCase
+                    toggleHabitCompletionUseCase = toggleHabitCompletionUseCase,
+                    addProgressEntryUseCase = addProgressEntryUseCase,
+                    updateProgressEntryUseCase = updateProgressEntryUseCase,
+                    deleteProgressEntryUseCase = deleteProgressEntryUseCase
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

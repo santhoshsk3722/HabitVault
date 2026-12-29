@@ -1,5 +1,11 @@
 package com.habitvault.app.presentation.habits
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -55,6 +61,8 @@ import com.habitvault.app.domain.model.HabitWithProgress
 import com.habitvault.app.presentation.common.CompletionToggleButton
 import com.habitvault.app.presentation.common.DeleteHabitConfirmDialog
 import com.habitvault.app.presentation.common.HabitIconBadge
+import com.habitvault.app.presentation.common.MeasurableProgressInline
+import com.habitvault.app.presentation.common.ProgressEntryDialog
 import com.habitvault.app.presentation.common.StreakStatChip
 import com.habitvault.app.presentation.common.WeeklyHistoryStrip
 import com.habitvault.app.presentation.common.toAccentColor
@@ -84,6 +92,11 @@ fun HabitsScreen(
     onNextDay: () -> Unit,
     onJumpToToday: () -> Unit,
     onManageCategories: () -> Unit,
+    onOpenProgressDialog: (Long) -> Unit = {},
+    onDismissProgressDialog: () -> Unit = {},
+    onAddProgressEntry: (Long, Long, String) -> Unit = { _, _, _ -> },
+    onUpdateProgressEntry: (Long, Long, String) -> Unit = { _, _, _ -> },
+    onDeleteProgressEntry: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showDatePicker by remember { mutableStateOf(false) }
@@ -239,7 +252,14 @@ fun HabitsScreen(
                         HabitDetailCard(
                             item = item,
                             selectedDate = uiState.selectedDate,
-                            onToggle = { onToggleHabit(item.habit.id) },
+                            onToggle = {
+                                if (item.habit.trackingType.isMeasurable) {
+                                    onOpenProgressDialog(item.habit.id)
+                                } else {
+                                    onToggleHabit(item.habit.id)
+                                }
+                            },
+                            onOpenProgress = { onOpenProgressDialog(item.habit.id) },
                             onEdit = { onEditHabit(item.habit.id) },
                             onArchive = { onRequestArchive(item.habit) },
                             onDelete = { onRequestDelete(item.habit) }
@@ -347,6 +367,22 @@ fun HabitsScreen(
             onDismiss = onDismissDelete
         )
     }
+
+    val dialogItem = uiState.progressDialogHabitId?.let { id ->
+        uiState.habits.firstOrNull { it.habit.id == id }
+    }
+    if (dialogItem != null) {
+        ProgressEntryDialog(
+            habit = dialogItem.habit,
+            date = uiState.selectedDate,
+            summary = dialogItem.measurableProgress,
+            entries = dialogItem.entriesOnSelectedDate,
+            onAddEntry = { valueScaled, note -> onAddProgressEntry(dialogItem.habit.id, valueScaled, note) },
+            onUpdateEntry = onUpdateProgressEntry,
+            onDeleteEntry = onDeleteProgressEntry,
+            onDismiss = onDismissProgressDialog
+        )
+    }
 }
 
 @Composable
@@ -389,17 +425,23 @@ private fun DateSelectorBar(
                     modifier = Modifier.size(18.dp),
                     tint = MaterialTheme.colorScheme.primary
                 )
-                Text(
-                    text = if (isToday) {
+                AnimatedContent(
+                    targetState = if (isToday) {
                         "Today, ${selectedDate.toShortDisplayDate()}"
                     } else {
                         selectedDate.toShortDisplayDate()
                     },
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Medium
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                    label = "habitsSelectedDateLabel"
+                ) { dateLabel ->
+                    Text(
+                        text = dateLabel,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
             }
             IconButton(onClick = onNextDay) {
                 Icon(
@@ -416,6 +458,7 @@ private fun HabitDetailCard(
     item: HabitWithProgress,
     selectedDate: LocalDate,
     onToggle: () -> Unit,
+    onOpenProgress: () -> Unit,
     onEdit: () -> Unit,
     onArchive: () -> Unit,
     onDelete: () -> Unit
@@ -430,7 +473,9 @@ private fun HabitDetailCard(
     }
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
@@ -482,6 +527,15 @@ private fun HabitDetailCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            item.measurableProgress?.let { summary ->
+                Spacer(modifier = Modifier.height(10.dp))
+                MeasurableProgressInline(
+                    habit = habit,
+                    summary = summary,
+                    onOpenEntries = onOpenProgress
                 )
             }
 

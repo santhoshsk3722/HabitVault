@@ -8,6 +8,8 @@ import com.habitvault.app.domain.model.HabitDraft
 import com.habitvault.app.domain.model.HabitFrequency
 import com.habitvault.app.domain.model.HabitFrequencyType
 import com.habitvault.app.domain.model.HabitIcon
+import com.habitvault.app.domain.model.HabitProgressFormat
+import com.habitvault.app.domain.model.HabitTrackingType
 import com.habitvault.app.domain.repository.HabitRepository
 import com.habitvault.app.domain.usecase.DeleteHabitUseCase
 import com.habitvault.app.domain.usecase.SaveHabitResult
@@ -100,7 +102,15 @@ class HabitEditorViewModel(
                         weeklyTargetCount = existingHabit.frequency.weeklyTargetCount.coerceIn(1, 7),
                         reminderEnabled = existingHabit.reminderTime != null,
                         reminderTime = existingHabit.reminderTime ?: LocalTime.of(9, 0),
-                        startDate = existingHabit.startDate
+                        startDate = existingHabit.startDate,
+                        trackingType = existingHabit.trackingType,
+                        targetValueInput = existingHabit.targetValueScaled?.let {
+                            HabitProgressFormat.formatScaledInput(existingHabit.trackingType, it)
+                        }.orEmpty(),
+                        targetUnitInput = existingHabit.targetUnit.ifBlank {
+                            if (existingHabit.trackingType == HabitTrackingType.DURATION) "min" else "ml"
+                        },
+                        targetDescription = existingHabit.targetDescription
                     )
                 }
             } else {
@@ -190,6 +200,39 @@ class HabitEditorViewModel(
         _uiState.update { it.copy(startDate = date) }
     }
 
+    fun onTrackingTypeSelected(type: HabitTrackingType) {
+        _uiState.update { current ->
+            val defaultUnit = when (type) {
+                HabitTrackingType.DURATION -> "min"
+                HabitTrackingType.NUMERIC -> current.targetUnitInput.ifBlank { "ml" }.takeUnless { it == "min" } ?: "ml"
+                HabitTrackingType.STANDARD -> current.targetUnitInput
+            }
+            val defaultTarget = when (type) {
+                HabitTrackingType.DURATION -> current.targetValueInput.ifBlank { "30" }
+                HabitTrackingType.NUMERIC -> current.targetValueInput.ifBlank { "10" }
+                HabitTrackingType.STANDARD -> current.targetValueInput
+            }
+            current.copy(
+                trackingType = type,
+                targetUnitInput = defaultUnit,
+                targetValueInput = defaultTarget,
+                targetError = null
+            )
+        }
+    }
+
+    fun onTargetValueChange(value: String) {
+        _uiState.update { it.copy(targetValueInput = value, targetError = null) }
+    }
+
+    fun onTargetUnitChange(value: String) {
+        _uiState.update { it.copy(targetUnitInput = value, targetError = null) }
+    }
+
+    fun onTargetDescriptionChange(value: String) {
+        _uiState.update { it.copy(targetDescription = value) }
+    }
+
     fun save() {
         val current = _uiState.value
         if (current.isSaving) return
@@ -208,6 +251,12 @@ class HabitEditorViewModel(
             }
         )
 
+        val parsedTargetScaled: Long? = when (current.trackingType) {
+            HabitTrackingType.STANDARD -> null
+            HabitTrackingType.NUMERIC -> HabitProgressFormat.parseNumericToScaled(current.targetValueInput)
+            HabitTrackingType.DURATION -> HabitProgressFormat.parseDurationMinutesToSeconds(current.targetValueInput)
+        }
+
         val draft = HabitDraft(
             name = current.name,
             description = current.description,
@@ -217,10 +266,18 @@ class HabitEditorViewModel(
             frequency = frequency,
             reminderTime = if (current.reminderEnabled) current.reminderTime else null,
             startDate = current.startDate,
-            routineId = current.selectedRoutineId
+            routineId = current.selectedRoutineId,
+            trackingType = current.trackingType,
+            targetValueScaled = parsedTargetScaled,
+            targetUnit = when (current.trackingType) {
+                HabitTrackingType.STANDARD -> ""
+                HabitTrackingType.DURATION -> "min"
+                HabitTrackingType.NUMERIC -> current.targetUnitInput
+            },
+            targetDescription = current.targetDescription
         )
 
-        _uiState.update { it.copy(isSaving = true, nameError = null, scheduleError = null) }
+        _uiState.update { it.copy(isSaving = true, nameError = null, scheduleError = null, targetError = null) }
 
         viewModelScope.launch {
             when (val result = saveHabitUseCase(draft, editingHabitId)) {
@@ -232,7 +289,8 @@ class HabitEditorViewModel(
                         it.copy(
                             isSaving = false,
                             nameError = result.nameError,
-                            scheduleError = result.scheduleError
+                            scheduleError = result.scheduleError,
+                            targetError = result.targetError
                         )
                     }
                 }

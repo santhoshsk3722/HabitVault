@@ -6,8 +6,10 @@ import com.habitvault.app.domain.backup.BackupHabit
 import com.habitvault.app.domain.backup.BackupParseResult
 import com.habitvault.app.domain.backup.BackupPayload
 import com.habitvault.app.domain.backup.BackupPreferences
+import com.habitvault.app.domain.backup.BackupProgressEntry
 import com.habitvault.app.domain.backup.BackupRoutine
 import com.habitvault.app.domain.model.HabitFrequencyType
+import com.habitvault.app.domain.model.HabitTrackingType
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -15,6 +17,7 @@ import org.json.JSONObject
 object BackupJsonCodec {
 
     private val VALID_FREQUENCY_TYPES = HabitFrequencyType.entries.map { it.key }.toSet()
+    private val VALID_TRACKING_TYPES = HabitTrackingType.entries.map { it.key }.toSet()
 
     fun encode(payload: BackupPayload): String {
         val root = JSONObject()
@@ -83,6 +86,14 @@ object BackupJsonCodec {
                         put("routineId", JSONObject.NULL)
                     }
                     put("routineSortOrder", habit.routineSortOrder)
+                    put("trackingType", habit.trackingType)
+                    if (habit.targetValueScaled != null) {
+                        put("targetValueScaled", habit.targetValueScaled)
+                    } else {
+                        put("targetValueScaled", JSONObject.NULL)
+                    }
+                    put("targetUnit", habit.targetUnit)
+                    put("targetDescription", habit.targetDescription)
                 }
             )
         }
@@ -100,6 +111,21 @@ object BackupJsonCodec {
             )
         }
         root.put("completionLogs", logsArray)
+
+        val entriesArray = JSONArray()
+        for (entry in payload.progressEntries) {
+            entriesArray.put(
+                JSONObject().apply {
+                    put("id", entry.id)
+                    put("habitId", entry.habitId)
+                    put("dateEpochDay", entry.dateEpochDay)
+                    put("valueScaled", entry.valueScaled)
+                    put("note", entry.note)
+                    put("createdAtEpochMillis", entry.createdAtEpochMillis)
+                }
+            )
+        }
+        root.put("progressEntries", entriesArray)
 
         val prefsObj = JSONObject().apply {
             put("hasPromptedExactAlarm", payload.preferences.hasPromptedExactAlarm)
@@ -267,6 +293,28 @@ object BackupJsonCodec {
                     obj.getLong("routineId")
                 }
                 val routineSortOrder = obj.optInt("routineSortOrder", 0)
+                val trackingType = obj.optString("trackingType", HabitTrackingType.STANDARD.key)
+                val targetValueScaled: Long? =
+                    if (obj.isNull("targetValueScaled") || !obj.has("targetValueScaled")) {
+                        null
+                    } else {
+                        obj.getLong("targetValueScaled")
+                    }
+                val targetUnit = obj.optString("targetUnit", "")
+                val targetDescription = obj.optString("targetDescription", "")
+
+                if (trackingType !in VALID_TRACKING_TYPES) {
+                    return BackupParseResult.Failure(
+                        "Habit '$name' has invalid tracking type '$trackingType'."
+                    )
+                }
+                if (trackingType != HabitTrackingType.STANDARD.key &&
+                    (targetValueScaled == null || targetValueScaled <= 0L)
+                ) {
+                    return BackupParseResult.Failure(
+                        "Measurable habit '$name' must have a positive target value."
+                    )
+                }
 
                 if (id <= 0L) return BackupParseResult.Failure("Invalid habit ID: $id.")
                 if (!habitIds.add(id)) {
@@ -322,7 +370,11 @@ object BackupJsonCodec {
                         reminderMinutesOfDay = reminderMinutes,
                         startDateEpochDay = startDateEpochDay,
                         routineId = routineId,
-                        routineSortOrder = routineSortOrder
+                        routineSortOrder = routineSortOrder,
+                        trackingType = trackingType,
+                        targetValueScaled = targetValueScaled,
+                        targetUnit = targetUnit,
+                        targetDescription = targetDescription
                     )
                 )
             }
@@ -364,6 +416,46 @@ object BackupJsonCodec {
                 )
             }
 
+            val progressEntries = mutableListOf<BackupProgressEntry>()
+            val entryIds = mutableSetOf<Long>()
+            val entriesJson = root.optJSONArray("progressEntries")
+            if (entriesJson != null) {
+                for (i in 0 until entriesJson.length()) {
+                    val obj = entriesJson.getJSONObject(i)
+                    val id = obj.getLong("id")
+                    val habitId = obj.getLong("habitId")
+                    val dateEpochDay = obj.getLong("dateEpochDay")
+                    val valueScaled = obj.getLong("valueScaled")
+                    val note = obj.optString("note", "")
+                    val createdAt = obj.optLong("createdAtEpochMillis", 0L)
+
+                    if (id <= 0L) return BackupParseResult.Failure("Invalid progress entry ID: $id.")
+                    if (!entryIds.add(id)) {
+                        return BackupParseResult.Failure("Duplicate progress entry ID in backup: $id.")
+                    }
+                    if (habitId !in habitIds) {
+                        return BackupParseResult.Failure(
+                            "Progress entry $id references missing habit ID $habitId."
+                        )
+                    }
+                    if (valueScaled <= 0L) {
+                        return BackupParseResult.Failure(
+                            "Progress entry $id must have a positive value."
+                        )
+                    }
+                    progressEntries.add(
+                        BackupProgressEntry(
+                            id = id,
+                            habitId = habitId,
+                            dateEpochDay = dateEpochDay,
+                            valueScaled = valueScaled,
+                            note = note,
+                            createdAtEpochMillis = createdAt
+                        )
+                    )
+                }
+            }
+
             val preferences = root.optJSONObject("preferences")?.let { prefsObj ->
                 val hasPrompted = prefsObj.optBoolean("hasPromptedExactAlarm", false)
                 val dedupDay = if (prefsObj.isNull("reminderDedupEpochDay") || !prefsObj.has("reminderDedupEpochDay")) {
@@ -399,6 +491,7 @@ object BackupJsonCodec {
                     routines = routines,
                     habits = habits,
                     completionLogs = logs,
+                    progressEntries = progressEntries,
                     preferences = preferences
                 )
             )

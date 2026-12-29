@@ -15,19 +15,25 @@ class ObserveDailyPlannerUseCase(
     operator fun invoke(date: LocalDate): Flow<DailyPlannerSnapshot> = combine(
         habitRepository.observeRoutines(),
         habitRepository.observeActiveHabits(),
-        habitRepository.observeAllCompletionLogs()
-    ) { routines, habits, logs ->
+        habitRepository.observeAllCompletionLogs(),
+        habitRepository.observeAllProgressEntries()
+    ) { routines, habits, logs, entries ->
         val logsByHabit = logs.groupBy(
             keySelector = { it.habitId },
             valueTransform = { it.date }
         ).mapValues { (_, dates) -> dates.toSet() }
+
+        val entriesOnDateByHabit = entries
+            .filter { it.date == date }
+            .groupBy { it.habitId }
 
         RoutinePlannerCalculator.calculateDailyPlanner(
             date = date,
             nowTime = nowTimeProvider(),
             routines = routines,
             habits = habits,
-            completedDatesByHabit = logsByHabit
+            completedDatesByHabit = logsByHabit,
+            entriesOnDateByHabit = entriesOnDateByHabit
         )
     }
 }

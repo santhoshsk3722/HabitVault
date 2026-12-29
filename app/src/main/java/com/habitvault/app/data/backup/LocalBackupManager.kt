@@ -7,6 +7,7 @@ import com.habitvault.app.data.local.HabitVaultDatabase
 import com.habitvault.app.data.local.entity.HabitCategoryEntity
 import com.habitvault.app.data.local.entity.HabitCompletionLogEntity
 import com.habitvault.app.data.local.entity.HabitEntity
+import com.habitvault.app.data.local.entity.HabitProgressEntryEntity
 import com.habitvault.app.data.local.entity.HabitRoutineEntity
 import com.habitvault.app.data.reminder.ExactAlarmPromptStore
 import com.habitvault.app.data.reminder.ReminderDeduplicationStore
@@ -16,6 +17,7 @@ import com.habitvault.app.domain.backup.BackupHabit
 import com.habitvault.app.domain.backup.BackupParseResult
 import com.habitvault.app.domain.backup.BackupPayload
 import com.habitvault.app.domain.backup.BackupPreferences
+import com.habitvault.app.domain.backup.BackupProgressEntry
 import com.habitvault.app.domain.backup.BackupRoutine
 import com.habitvault.app.domain.backup.BackupSummary
 import com.habitvault.app.domain.reminder.HabitReminderScheduler
@@ -42,21 +44,24 @@ class LocalBackupManager(
         val today = currentDateProvider.currentDate.value
         val appVersionName = resolveAppVersionName()
 
-        val (categories, routines, habits, logs) = database.withTransaction {
+        val snapshot = database.withTransaction {
             val cats = database.habitCategoryDao().getAllCategories()
             val rots = database.habitRoutineDao().getAllRoutines()
             val habs = database.habitDao().getAllHabits()
             val completionLogs = database.habitCompletionLogDao().getAllLogs()
-            listOf(cats, rots, habs, completionLogs)
+            val entries = database.habitProgressEntryDao().getAllEntries()
+            listOf(cats, rots, habs, completionLogs, entries)
         }
         @Suppress("UNCHECKED_CAST")
-        val categoryEntities = categories as List<HabitCategoryEntity>
+        val categoryEntities = snapshot[0] as List<HabitCategoryEntity>
         @Suppress("UNCHECKED_CAST")
-        val routineEntities = routines as List<HabitRoutineEntity>
+        val routineEntities = snapshot[1] as List<HabitRoutineEntity>
         @Suppress("UNCHECKED_CAST")
-        val habitEntities = habits as List<HabitEntity>
+        val habitEntities = snapshot[2] as List<HabitEntity>
         @Suppress("UNCHECKED_CAST")
-        val logEntities = logs as List<HabitCompletionLogEntity>
+        val logEntities = snapshot[3] as List<HabitCompletionLogEntity>
+        @Suppress("UNCHECKED_CAST")
+        val entryEntities = snapshot[4] as List<HabitProgressEntryEntity>
 
         val sentTodayIds = dedupStore.getHabitIdsSentForDate(today)
 
@@ -104,7 +109,11 @@ class LocalBackupManager(
                     reminderMinutesOfDay = it.reminderMinutesOfDay,
                     startDateEpochDay = it.startDateEpochDay,
                     routineId = it.routineId,
-                    routineSortOrder = it.routineSortOrder
+                    routineSortOrder = it.routineSortOrder,
+                    trackingType = it.trackingType,
+                    targetValueScaled = it.targetValueScaled,
+                    targetUnit = it.targetUnit,
+                    targetDescription = it.targetDescription
                 )
             },
             completionLogs = logEntities.map {
@@ -113,6 +122,16 @@ class LocalBackupManager(
                     habitId = it.habitId,
                     dateEpochDay = it.dateEpochDay,
                     completedAtEpochMillis = it.completedAtEpochMillis
+                )
+            },
+            progressEntries = entryEntities.map {
+                BackupProgressEntry(
+                    id = it.id,
+                    habitId = it.habitId,
+                    dateEpochDay = it.dateEpochDay,
+                    valueScaled = it.valueScaled,
+                    note = it.note,
+                    createdAtEpochMillis = it.createdAtEpochMillis
                 )
             },
             preferences = BackupPreferences(
@@ -164,6 +183,7 @@ class LocalBackupManager(
 
         database.withTransaction {
             // Delete child tables before parent tables to satisfy foreign keys.
+            database.habitProgressEntryDao().deleteAll()
             database.habitCompletionLogDao().deleteAll()
             database.habitDao().deleteAll()
             database.habitRoutineDao().deleteAll()
@@ -214,7 +234,11 @@ class LocalBackupManager(
                         reminderMinutesOfDay = it.reminderMinutesOfDay,
                         startDateEpochDay = it.startDateEpochDay,
                         routineId = it.routineId,
-                        routineSortOrder = it.routineSortOrder
+                        routineSortOrder = it.routineSortOrder,
+                        trackingType = it.trackingType,
+                        targetValueScaled = it.targetValueScaled,
+                        targetUnit = it.targetUnit,
+                        targetDescription = it.targetDescription
                     )
                 }
             )
@@ -228,6 +252,20 @@ class LocalBackupManager(
                     )
                 }
             )
+            if (payload.progressEntries.isNotEmpty()) {
+                database.habitProgressEntryDao().insertAllStrict(
+                    payload.progressEntries.map {
+                        HabitProgressEntryEntity(
+                            id = it.id,
+                            habitId = it.habitId,
+                            dateEpochDay = it.dateEpochDay,
+                            valueScaled = it.valueScaled,
+                            note = it.note,
+                            createdAtEpochMillis = it.createdAtEpochMillis
+                        )
+                    }
+                )
+            }
         }
 
         // Cancel all alarms from pre-restore habits before scheduling restored reminders.

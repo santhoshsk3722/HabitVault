@@ -141,3 +141,33 @@ git push origin v0.22
    - Rename `app-release.apk` to `HabitVault-<tag>.apk` (e.g., `HabitVault-v0.22.apk`) and publish it to GitHub Releases.
 
 > **Transitioning from a local debug APK:** Android rejects installing a release-signed APK over a debug-signed install. Before switching on a device with existing habits, export a backup via **Settings → Local backup & restore → Export**, uninstall the debug app, install the signed release APK, and restore the JSON backup.
+
+## Advanced Habit Tracking & Animated UI (v0.29)
+
+### Tracking Types
+
+- **Standard (`STANDARD`)** — Classic binary complete/incomplete habit tracking.
+- **Numeric (`NUMERIC`)** — Daily numeric target with a selectable or custom unit (e.g., `2,000 ml`, `30 pages`, `8,000 steps`, `₹500`), incremental progress entries, quick-add chips, and automatic overachievement tracking.
+- **Duration (`DURATION`)** — Daily time target in minutes with manual entry, quick-add chips, and a built-in Start / Pause / Resume / Stop & Save timer.
+
+### Exact Precision Strategy
+
+Measurable entries are stored in `habit_progress_entries` as exact scaled `Long` integers (no floating-point drift):
+
+- `NUMERIC`: decimal value parsed with `BigDecimal` and scaled by `1_000L` (milli-units, up to 3 decimal places such as `₹500.50` or `2.25 L`).
+- `DURATION`: exact whole seconds.
+
+Binary completion logs remain in `habit_completion_logs` and automatically stay synchronized when a measurable habit's daily total crosses or drops below its target.
+
+### Timer Lifecycle Limitation
+
+The built-in duration timer persists its snapshot (`habitId`, `date`, `accumulatedSeconds`, `runningSinceEpochMillis`) in `SharedPreferences` via `HabitTimerStore`, so elapsed time survives backgrounding and process recreation. Because HabitVault intentionally does not run a permanent foreground service, timer notifications are not displayed while backgrounded and exact timing stops if the device clock changes or the app data is cleared.
+
+### Database & Backup Compatibility
+
+- **Room schema v4 → v5 (`MIGRATION_4_5`):** Adds `tracking_type`, `target_value_scaled`, `target_unit`, and `target_description` columns to `habits`, plus the `habit_progress_entries` table with FK `ON DELETE CASCADE` to `habits(id)`. Existing habits, categories, routines, reminders, and completion logs are preserved. Exported schema: `app/schemas/com.habitvault.app.data.local.HabitVaultDatabase/5.json`.
+- **Backup & Restore:** JSON backups export `dbSchemaVersion = 5` including tracking metadata and `progressEntries`. Legacy v3 and v4 backups continue to restore cleanly with `STANDARD` tracking defaults. All restores validate IDs, values, and foreign keys before mutating the database transactionally.
+
+### Animations
+
+UI transitions across Dashboard, Habits, Planner, Analytics, and the Habit Editor use native Jetpack Compose APIs (`AnimatedVisibility`, `animateContentSize`, `animateFloatAsState`, `animateColorAsState`, `AnimatedContent`) via reusable components in `AnimatedDesignComponents.kt` and `HabitCardComponents.kt` without adding third-party animation or chart libraries.

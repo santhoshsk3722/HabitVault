@@ -120,7 +120,10 @@ fun HabitVaultNavHost(
                     factory = DashboardViewModel.Factory(
                         observeDashboardSummaryUseCase = appContainer.observeDashboardSummaryUseCase,
                         toggleHabitCompletionUseCase = appContainer.toggleHabitCompletionUseCase,
-                        currentDateProvider = appContainer.currentDateProvider
+                        currentDateProvider = appContainer.currentDateProvider,
+                        addProgressEntryUseCase = appContainer.addProgressEntryUseCase,
+                        updateProgressEntryUseCase = appContainer.updateProgressEntryUseCase,
+                        deleteProgressEntryUseCase = appContainer.deleteProgressEntryUseCase
                     )
                 )
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -128,7 +131,12 @@ fun HabitVaultNavHost(
                     uiState = uiState,
                     onAddHabit = { navController.navigate(habitEditorRoute()) },
                     onEditHabit = { habitId -> navController.navigate(habitEditorRoute(habitId)) },
-                    onToggleHabit = viewModel::toggleHabitCompletion
+                    onToggleHabit = viewModel::toggleHabitCompletion,
+                    onOpenProgressDialog = viewModel::openProgressDialog,
+                    onDismissProgressDialog = viewModel::dismissProgressDialog,
+                    onAddProgressEntry = viewModel::addProgressEntry,
+                    onUpdateProgressEntry = viewModel::updateProgressEntry,
+                    onDeleteProgressEntry = viewModel::deleteProgressEntry
                 )
             }
 
@@ -143,7 +151,10 @@ fun HabitVaultNavHost(
                         assignHabitToRoutineUseCase = appContainer.assignHabitToRoutineUseCase,
                         reorderHabitsInRoutineUseCase = appContainer.reorderHabitsInRoutineUseCase,
                         completeRoutineUseCase = appContainer.completeRoutineUseCase,
-                        toggleHabitCompletionUseCase = appContainer.toggleHabitCompletionUseCase
+                        toggleHabitCompletionUseCase = appContainer.toggleHabitCompletionUseCase,
+                        addProgressEntryUseCase = appContainer.addProgressEntryUseCase,
+                        updateProgressEntryUseCase = appContainer.updateProgressEntryUseCase,
+                        deleteProgressEntryUseCase = appContainer.deleteProgressEntryUseCase
                     )
                 )
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -177,7 +188,12 @@ fun HabitVaultNavHost(
                     onRequestCompleteRoutine = viewModel::requestCompleteRoutine,
                     onConfirmCompleteRoutine = viewModel::confirmCompleteRoutine,
                     onDismissCompleteRoutineDialog = viewModel::dismissCompleteRoutineDialog,
-                    onFeedbackShown = viewModel::consumeFeedback
+                    onFeedbackShown = viewModel::consumeFeedback,
+                    onOpenProgressDialog = viewModel::openProgressDialog,
+                    onDismissProgressDialog = viewModel::dismissProgressDialog,
+                    onAddProgressEntry = viewModel::addProgressEntry,
+                    onUpdateProgressEntry = viewModel::updateProgressEntry,
+                    onDeleteProgressEntry = viewModel::deleteProgressEntry
                 )
             }
 
@@ -189,7 +205,10 @@ fun HabitVaultNavHost(
                         deleteHabitUseCase = appContainer.deleteHabitUseCase,
                         currentDateProvider = appContainer.currentDateProvider,
                         habitRepository = appContainer.habitRepository,
-                        setHabitArchivedUseCase = appContainer.setHabitArchivedUseCase
+                        setHabitArchivedUseCase = appContainer.setHabitArchivedUseCase,
+                        addProgressEntryUseCase = appContainer.addProgressEntryUseCase,
+                        updateProgressEntryUseCase = appContainer.updateProgressEntryUseCase,
+                        deleteProgressEntryUseCase = appContainer.deleteProgressEntryUseCase
                     )
                 )
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -210,7 +229,12 @@ fun HabitVaultNavHost(
                     onPreviousDay = viewModel::selectPreviousDay,
                     onNextDay = viewModel::selectNextDay,
                     onJumpToToday = viewModel::jumpToToday,
-                    onManageCategories = { navController.navigate(CATEGORIES_ROUTE) }
+                    onManageCategories = { navController.navigate(CATEGORIES_ROUTE) },
+                    onOpenProgressDialog = viewModel::openProgressDialog,
+                    onDismissProgressDialog = viewModel::dismissProgressDialog,
+                    onAddProgressEntry = viewModel::addProgressEntry,
+                    onUpdateProgressEntry = viewModel::updateProgressEntry,
+                    onDeleteProgressEntry = viewModel::deleteProgressEntry
                 )
             }
 
@@ -297,6 +321,10 @@ fun HabitVaultNavHost(
                     onReminderEnabledChange = viewModel::onReminderEnabledChange,
                     onReminderTimeChange = viewModel::onReminderTimeChange,
                     onStartDateChange = viewModel::onStartDateChange,
+                    onTrackingTypeSelected = viewModel::onTrackingTypeSelected,
+                    onTargetValueChange = viewModel::onTargetValueChange,
+                    onTargetUnitChange = viewModel::onTargetUnitChange,
+                    onTargetDescriptionChange = viewModel::onTargetDescriptionChange,
                     onSave = viewModel::save,
                     onCancel = { navController.popBackStack() },
                     onRequestDelete = viewModel::requestDelete,

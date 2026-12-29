@@ -58,5 +58,13 @@ data class HabitEntity(
     @ColumnInfo(name = "routine_id")
     val routineId: Long? = null,
     @ColumnInfo(name = "routine_sort_order", defaultValue = "0")
-    val routineSortOrder: Int = 0
+    val routineSortOrder: Int = 0,
+    @ColumnInfo(name = "tracking_type", defaultValue = "'STANDARD'")
+    val trackingType: String = "STANDARD",
+    @ColumnInfo(name = "target_value_scaled")
+    val targetValueScaled: Long? = null,
+    @ColumnInfo(name = "target_unit", defaultValue = "''")
+    val targetUnit: String = "",
+    @ColumnInfo(name = "target_description", defaultValue = "''")
+    val targetDescription: String = ""
 )

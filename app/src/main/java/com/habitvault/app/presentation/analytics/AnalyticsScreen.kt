@@ -50,6 +50,8 @@ import com.habitvault.app.domain.model.AnalyticsPeriodType
 import com.habitvault.app.domain.model.ArchivedHabitSummary
 import com.habitvault.app.domain.model.HabitAnalytics
 import com.habitvault.app.domain.model.HabitFrequencyType
+import com.habitvault.app.presentation.common.AnimatedHabitProgressBar
+import com.habitvault.app.presentation.common.AnimatedPercentText
 import com.habitvault.app.presentation.common.HabitIconBadge
 import com.habitvault.app.presentation.common.StreakStatChip
 import com.habitvault.app.presentation.common.WeeklyHistoryStrip
@@ -340,10 +342,6 @@ private fun PeriodNavigatorBar(
 @Composable
 private fun AnalyticsOverviewCard(overview: AnalyticsOverview) {
     val targetFraction = ((overview.periodCompletionPercent ?: 0) / 100f).coerceIn(0f, 1f)
-    val animatedProgress by animateFloatAsState(
-        targetValue = targetFraction,
-        label = "analyticsPeriodProgress"
-    )
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -374,23 +372,27 @@ private fun AnalyticsOverviewCard(overview: AnalyticsOverview) {
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                     )
                 }
-                Text(
-                    text = formatPercent(overview.periodCompletionPercent),
-                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.primary
-                )
+                val pct = overview.periodCompletionPercent
+                if (pct != null) {
+                    AnimatedPercentText(
+                        percent = pct,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else {
+                    Text(
+                        text = formatPercent(null),
+                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            LinearProgressIndicator(
-                progress = { animatedProgress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(10.dp)
-                    .clip(RoundedCornerShape(6.dp)),
+            AnimatedHabitProgressBar(
+                progressFraction = targetFraction,
                 color = MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
-                strokeCap = StrokeCap.Round
+                height = 10.dp
             )
 
             Spacer(modifier = Modifier.height(14.dp))

@@ -46,8 +46,12 @@ import com.habitvault.app.R
 import com.habitvault.app.domain.model.DailyProgressSummary
 import com.habitvault.app.domain.model.HabitFrequencyType
 import com.habitvault.app.domain.model.HabitWithProgress
+import com.habitvault.app.presentation.common.AnimatedHabitProgressBar
+import com.habitvault.app.presentation.common.AnimatedPercentText
 import com.habitvault.app.presentation.common.CompletionToggleButton
 import com.habitvault.app.presentation.common.HabitIconBadge
+import com.habitvault.app.presentation.common.MeasurableProgressInline
+import com.habitvault.app.presentation.common.ProgressEntryDialog
 import com.habitvault.app.presentation.common.toAccentColor
 import com.habitvault.app.presentation.common.toDisplayTime
 import com.habitvault.app.presentation.common.toFullDisplayDate
@@ -60,6 +64,11 @@ fun DashboardScreen(
     onAddHabit: () -> Unit,
     onEditHabit: (Long) -> Unit,
     onToggleHabit: (Long) -> Unit,
+    onOpenProgressDialog: (Long) -> Unit = {},
+    onDismissProgressDialog: () -> Unit = {},
+    onAddProgressEntry: (Long, Long, String) -> Unit = { _, _, _ -> },
+    onUpdateProgressEntry: (Long, Long, String) -> Unit = { _, _, _ -> },
+    onDeleteProgressEntry: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Scaffold(
@@ -186,7 +195,14 @@ fun DashboardScreen(
                     ) { item ->
                         TodayHabitRowCard(
                             item = item,
-                            onToggle = { onToggleHabit(item.habit.id) },
+                            onToggle = {
+                                if (item.habit.trackingType.isMeasurable) {
+                                    onOpenProgressDialog(item.habit.id)
+                                } else {
+                                    onToggleHabit(item.habit.id)
+                                }
+                            },
+                            onOpenProgress = { onOpenProgressDialog(item.habit.id) },
                             onEdit = { onEditHabit(item.habit.id) }
                         )
                     }
@@ -207,6 +223,22 @@ fun DashboardScreen(
                 }
             }
         }
+    }
+
+    val dialogItem = uiState.progressDialogHabitId?.let { id ->
+        uiState.todayHabits.firstOrNull { it.habit.id == id }
+    }
+    if (dialogItem != null) {
+        ProgressEntryDialog(
+            habit = dialogItem.habit,
+            date = uiState.today,
+            summary = dialogItem.measurableProgress,
+            entries = dialogItem.entriesOnSelectedDate,
+            onAddEntry = { valueScaled, note -> onAddProgressEntry(dialogItem.habit.id, valueScaled, note) },
+            onUpdateEntry = onUpdateProgressEntry,
+            onDeleteEntry = onDeleteProgressEntry,
+            onDismiss = onDismissProgressDialog
+        )
     }
 }
 
@@ -264,26 +296,19 @@ private fun DailyProgressCard(summary: DailyProgressSummary) {
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                     )
                 }
-                Text(
-                    text = "${summary.completionPercent}%",
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
+                AnimatedPercentText(
+                    percent = summary.completionPercent,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            LinearProgressIndicator(
-                progress = { animatedProgress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(10.dp)
-                    .clip(RoundedCornerShape(6.dp)),
+            AnimatedHabitProgressBar(
+                progressFraction = animatedProgress,
                 color = MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
-                strokeCap = StrokeCap.Round
+                height = 10.dp
             )
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -337,6 +362,7 @@ private fun ProgressMiniMetric(
 private fun TodayHabitRowCard(
     item: HabitWithProgress,
     onToggle: () -> Unit,
+    onOpenProgress: () -> Unit,
     onEdit: () -> Unit
 ) {
     val habit = item.habit
@@ -359,66 +385,74 @@ private fun TodayHabitRowCard(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
         )
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            HabitIconBadge(icon = habit.icon, color = habit.color, size = 42.dp)
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = habit.name,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        textDecoration = if (item.isCompletedOnSelectedDate) {
-                            TextDecoration.LineThrough
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                HabitIconBadge(icon = habit.icon, color = habit.color, size = 42.dp)
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = habit.name,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            textDecoration = if (item.isCompletedOnSelectedDate) {
+                                TextDecoration.LineThrough
+                            } else {
+                                TextDecoration.None
+                            }
+                        ),
+                        color = if (item.isCompletedOnSelectedDate) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         } else {
-                            TextDecoration.None
-                        }
-                    ),
-                    color = if (item.isCompletedOnSelectedDate) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitleParts.joinToString(" • "),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (item.currentStreak > 0) {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = if (habit.frequency.type == HabitFrequencyType.CUSTOM_WEEKLY) {
-                            stringResource(R.string.streak_weeks_short, item.currentStreak)
-                        } else {
-                            stringResource(R.string.streak_days_short, item.currentStreak)
-                        },
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = accent
+                        text = subtitleParts.joinToString(" • "),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    if (item.currentStreak > 0) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (habit.frequency.type == HabitFrequencyType.CUSTOM_WEEKLY) {
+                                stringResource(R.string.streak_weeks_short, item.currentStreak)
+                            } else {
+                                stringResource(R.string.streak_days_short, item.currentStreak)
+                            },
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = accent
+                        )
+                    }
                 }
+                Spacer(modifier = Modifier.width(8.dp))
+                CompletionToggleButton(
+                    completed = item.isCompletedOnSelectedDate,
+                    color = habit.color,
+                    contentDescription = if (item.isCompletedOnSelectedDate) {
+                        stringResource(R.string.cd_mark_incomplete, habit.name)
+                    } else {
+                        stringResource(R.string.cd_mark_complete, habit.name)
+                    },
+                    onClick = onToggle
+                )
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            CompletionToggleButton(
-                completed = item.isCompletedOnSelectedDate,
-                color = habit.color,
-                contentDescription = if (item.isCompletedOnSelectedDate) {
-                    stringResource(R.string.cd_mark_incomplete, habit.name)
-                } else {
-                    stringResource(R.string.cd_mark_complete, habit.name)
-                },
-                onClick = onToggle
-            )
+            item.measurableProgress?.let { summary ->
+                Spacer(modifier = Modifier.height(8.dp))
+                MeasurableProgressInline(
+                    habit = habit,
+                    summary = summary,
+                    onOpenEntries = onOpenProgress
+                )
+            }
         }
     }
 }

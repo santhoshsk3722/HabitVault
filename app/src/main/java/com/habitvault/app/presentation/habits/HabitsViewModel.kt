@@ -6,10 +6,13 @@ import androidx.lifecycle.viewModelScope
 import com.habitvault.app.domain.model.Habit
 import com.habitvault.app.domain.repository.HabitRepository
 import com.habitvault.app.domain.time.CurrentDateProvider
+import com.habitvault.app.domain.usecase.AddProgressEntryUseCase
 import com.habitvault.app.domain.usecase.DeleteHabitUseCase
+import com.habitvault.app.domain.usecase.DeleteProgressEntryUseCase
 import com.habitvault.app.domain.usecase.ObserveHabitsWithProgressUseCase
 import com.habitvault.app.domain.usecase.SetHabitArchivedUseCase
 import com.habitvault.app.domain.usecase.ToggleHabitCompletionUseCase
+import com.habitvault.app.domain.usecase.UpdateProgressEntryUseCase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,7 +33,10 @@ class HabitsViewModel(
     private val deleteHabitUseCase: DeleteHabitUseCase,
     private val currentDateProvider: CurrentDateProvider,
     private val habitRepository: HabitRepository? = null,
-    private val setHabitArchivedUseCase: SetHabitArchivedUseCase? = null
+    private val setHabitArchivedUseCase: SetHabitArchivedUseCase? = null,
+    private val addProgressEntryUseCase: AddProgressEntryUseCase? = null,
+    private val updateProgressEntryUseCase: UpdateProgressEntryUseCase? = null,
+    private val deleteProgressEntryUseCase: DeleteProgressEntryUseCase? = null
 ) : ViewModel() {
 
     private val initialToday = currentDateProvider.currentDate.value
@@ -39,6 +45,7 @@ class HabitsViewModel(
     private val pendingDeleteFlow = MutableStateFlow<Habit?>(null)
     private val pendingArchiveFlow = MutableStateFlow<Habit?>(null)
     private val showArchivedFlow = MutableStateFlow(false)
+    private val progressDialogHabitIdFlow = MutableStateFlow<Long?>(null)
 
     init {
         viewModelScope.launch {
@@ -64,11 +71,11 @@ class HabitsViewModel(
         combine(selectedDateFlow, currentDateProvider.currentDate, habitsForSelectedDate) { d, t, h ->
             Triple(d, t, h)
         },
-        archivedHabitsFlow,
-        showArchivedFlow,
-        pendingArchiveFlow,
-        pendingDeleteFlow
-    ) { (selectedDate, today, habits), archived, showArchived, pendingArchive, pendingDelete ->
+        combine(archivedHabitsFlow, showArchivedFlow) { a, s -> a to s },
+        combine(pendingArchiveFlow, pendingDeleteFlow, progressDialogHabitIdFlow) { pa, pd, dialogId ->
+            Triple(pa, pd, dialogId)
+        }
+    ) { (selectedDate, today, habits), (archived, showArchived), (pendingArchive, pendingDelete, dialogHabitId) ->
         HabitsUiState(
             selectedDate = selectedDate,
             today = today,
@@ -77,7 +84,8 @@ class HabitsViewModel(
             archivedHabits = archived,
             showArchivedSection = showArchived,
             habitPendingArchive = pendingArchive,
-            habitPendingDelete = pendingDelete
+            habitPendingDelete = pendingDelete,
+            progressDialogHabitId = dialogHabitId
         )
     }
         .catch { throwable ->
@@ -167,13 +175,46 @@ class HabitsViewModel(
         }
     }
 
+    fun openProgressDialog(habitId: Long) {
+        progressDialogHabitIdFlow.value = habitId
+    }
+
+    fun dismissProgressDialog() {
+        progressDialogHabitIdFlow.value = null
+    }
+
+    fun addProgressEntry(habitId: Long, valueScaled: Long, note: String) {
+        val useCase = addProgressEntryUseCase ?: return
+        val targetDate = selectedDateFlow.value
+        viewModelScope.launch {
+            useCase(habitId, targetDate, valueScaled, note)
+        }
+    }
+
+    fun updateProgressEntry(entryId: Long, valueScaled: Long, note: String) {
+        val useCase = updateProgressEntryUseCase ?: return
+        viewModelScope.launch {
+            useCase(entryId, valueScaled, note)
+        }
+    }
+
+    fun deleteProgressEntry(entryId: Long) {
+        val useCase = deleteProgressEntryUseCase ?: return
+        viewModelScope.launch {
+            useCase(entryId)
+        }
+    }
+
     class Factory(
         private val observeHabitsWithProgressUseCase: ObserveHabitsWithProgressUseCase,
         private val toggleHabitCompletionUseCase: ToggleHabitCompletionUseCase,
         private val deleteHabitUseCase: DeleteHabitUseCase,
         private val currentDateProvider: CurrentDateProvider,
         private val habitRepository: HabitRepository,
-        private val setHabitArchivedUseCase: SetHabitArchivedUseCase
+        private val setHabitArchivedUseCase: SetHabitArchivedUseCase,
+        private val addProgressEntryUseCase: AddProgressEntryUseCase? = null,
+        private val updateProgressEntryUseCase: UpdateProgressEntryUseCase? = null,
+        private val deleteProgressEntryUseCase: DeleteProgressEntryUseCase? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -184,7 +225,10 @@ class HabitsViewModel(
                     deleteHabitUseCase = deleteHabitUseCase,
                     currentDateProvider = currentDateProvider,
                     habitRepository = habitRepository,
-                    setHabitArchivedUseCase = setHabitArchivedUseCase
+                    setHabitArchivedUseCase = setHabitArchivedUseCase,
+                    addProgressEntryUseCase = addProgressEntryUseCase,
+                    updateProgressEntryUseCase = updateProgressEntryUseCase,
+                    deleteProgressEntryUseCase = deleteProgressEntryUseCase
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

@@ -12,5 +12,9 @@ data class HabitDraft(
     val frequency: HabitFrequency,
     val reminderTime: LocalTime?,
     val startDate: LocalDate,
-    val routineId: Long? = null
+    val routineId: Long? = null,
+    val trackingType: HabitTrackingType = HabitTrackingType.STANDARD,
+    val targetValueScaled: Long? = null,
+    val targetUnit: String = "",
+    val targetDescription: String = ""
 )

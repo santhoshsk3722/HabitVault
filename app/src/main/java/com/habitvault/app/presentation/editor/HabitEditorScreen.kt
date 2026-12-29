@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,6 +30,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -80,6 +83,8 @@ import com.habitvault.app.data.reminder.HabitNotificationHelper
 import com.habitvault.app.domain.model.HabitColor
 import com.habitvault.app.domain.model.HabitFrequencyType
 import com.habitvault.app.domain.model.HabitIcon
+import com.habitvault.app.domain.model.HabitProgressFormat
+import com.habitvault.app.domain.model.HabitTrackingType
 import com.habitvault.app.presentation.common.DeleteHabitConfirmDialog
 import com.habitvault.app.presentation.common.contrastingContentColor
 import com.habitvault.app.presentation.common.toAccentColor
@@ -111,6 +116,10 @@ fun HabitEditorScreen(
     onReminderEnabledChange: (Boolean) -> Unit,
     onReminderTimeChange: (LocalTime) -> Unit,
     onStartDateChange: (LocalDate) -> Unit,
+    onTrackingTypeSelected: (HabitTrackingType) -> Unit = {},
+    onTargetValueChange: (String) -> Unit = {},
+    onTargetUnitChange: (String) -> Unit = {},
+    onTargetDescriptionChange: (String) -> Unit = {},
     onSave: () -> Unit,
     onCancel: () -> Unit,
     onRequestDelete: () -> Unit,
@@ -264,6 +273,82 @@ fun HabitEditorScreen(
                 maxLines = 4,
                 modifier = Modifier.fillMaxWidth()
             )
+
+            SectionBlock(title = stringResource(R.string.editor_label_tracking_type)) {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    HabitTrackingType.entries.forEachIndexed { index, type ->
+                        SegmentedButton(
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = HabitTrackingType.entries.size
+                            ),
+                            selected = uiState.trackingType == type,
+                            onClick = { onTrackingTypeSelected(type) },
+                            label = { Text(text = type.label, maxLines = 1) }
+                        )
+                    }
+                }
+                val hintRes = when (uiState.trackingType) {
+                    HabitTrackingType.STANDARD -> R.string.editor_tracking_standard_hint
+                    HabitTrackingType.NUMERIC -> R.string.editor_tracking_numeric_hint
+                    HabitTrackingType.DURATION -> R.string.editor_tracking_duration_hint
+                }
+                Text(
+                    text = stringResource(hintRes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                AnimatedVisibility(visible = uiState.trackingType.isMeasurable) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = uiState.targetValueInput,
+                            onValueChange = onTargetValueChange,
+                            label = {
+                                Text(
+                                    text = if (uiState.trackingType == HabitTrackingType.DURATION) {
+                                        "Target duration (minutes) *"
+                                    } else {
+                                        stringResource(R.string.editor_label_daily_target)
+                                    }
+                                )
+                            },
+                            isError = uiState.targetError != null,
+                            supportingText = uiState.targetError?.let { { Text(it) } },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (uiState.trackingType == HabitTrackingType.NUMERIC) {
+                            OutlinedTextField(
+                                value = uiState.targetUnitInput,
+                                onValueChange = onTargetUnitChange,
+                                label = { Text(stringResource(R.string.editor_label_unit)) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                HabitProgressFormat.COMMON_NUMERIC_UNITS.forEach { unit ->
+                                    FilterChip(
+                                        selected = uiState.targetUnitInput == unit,
+                                        onClick = { onTargetUnitChange(unit) },
+                                        label = { Text(text = unit) }
+                                    )
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = uiState.targetDescription,
+                            onValueChange = onTargetDescriptionChange,
+                            label = { Text(stringResource(R.string.editor_label_target_description)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(

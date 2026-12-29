@@ -6,6 +6,7 @@ import com.habitvault.app.domain.model.HabitFrequency
 import com.habitvault.app.domain.model.HabitFrequencyType
 import com.habitvault.app.domain.model.HabitIcon
 import com.habitvault.app.domain.model.HabitRoutine
+import com.habitvault.app.domain.model.HabitTrackingType
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -28,8 +29,13 @@ data class HabitEditorUiState(
     val reminderEnabled: Boolean = false,
     val reminderTime: LocalTime = LocalTime.of(9, 0),
     val startDate: LocalDate = LocalDate.now(),
+    val trackingType: HabitTrackingType = HabitTrackingType.STANDARD,
+    val targetValueInput: String = "",
+    val targetUnitInput: String = "ml",
+    val targetDescription: String = "",
     val nameError: String? = null,
     val scheduleError: String? = null,
+    val targetError: String? = null,
     val showDeleteDialog: Boolean = false,
     val finished: Boolean = false
 ) {

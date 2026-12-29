@@ -13,17 +13,19 @@ import com.habitvault.app.data.update.WorkManagerUpdateScheduler
 import com.habitvault.app.data.widget.GlanceHabitWidgetUpdater
 import com.habitvault.app.domain.reminder.HabitReminderScheduler
 import com.habitvault.app.domain.repository.HabitRepository
+import com.habitvault.app.domain.usecase.AddProgressEntryUseCase
 import com.habitvault.app.domain.usecase.AssignHabitToRoutineUseCase
 import com.habitvault.app.domain.usecase.BuildWidgetSnapshotUseCase
 import com.habitvault.app.domain.usecase.CompleteRoutineUseCase
 import com.habitvault.app.domain.usecase.DeleteCategoryUseCase
 import com.habitvault.app.domain.usecase.DeleteHabitUseCase
+import com.habitvault.app.domain.usecase.DeleteProgressEntryUseCase
 import com.habitvault.app.domain.usecase.DeleteRoutineUseCase
 import com.habitvault.app.domain.usecase.ObserveAnalyticsUseCase
 import com.habitvault.app.domain.usecase.ObserveDailyPlannerUseCase
 import com.habitvault.app.domain.usecase.ObserveDashboardSummaryUseCase
-import com.habitvault.app.domain.usecase.ObserveHabitsWithProgressUseCase
 import com.habitvault.app.domain.usecase.ObserveHabitsUseCase
+import com.habitvault.app.domain.usecase.ObserveHabitsWithProgressUseCase
 import com.habitvault.app.domain.usecase.ReorderCategoriesUseCase
 import com.habitvault.app.domain.usecase.ReorderHabitsInRoutineUseCase
 import com.habitvault.app.domain.usecase.ReorderRoutinesUseCase
@@ -32,6 +34,7 @@ import com.habitvault.app.domain.usecase.SaveHabitUseCase
 import com.habitvault.app.domain.usecase.SaveRoutineUseCase
 import com.habitvault.app.domain.usecase.SetHabitArchivedUseCase
 import com.habitvault.app.domain.usecase.ToggleHabitCompletionUseCase
+import com.habitvault.app.domain.usecase.UpdateProgressEntryUseCase
 import com.habitvault.app.domain.widget.HabitWidgetUpdater
 
 class AppContainer(context: Context) {
@@ -169,5 +172,23 @@ class AppContainer(context: Context) {
                 HabitNotificationHelper.cancelHabitNotification(context, habitId)
             }
         )
+    }
+
+    val addProgressEntryUseCase: AddProgressEntryUseCase by lazy {
+        AddProgressEntryUseCase(
+            habitRepository = habitRepository,
+            currentDateProvider = currentDateProvider,
+            onTargetCompletedToday = { habitId ->
+                HabitNotificationHelper.cancelHabitNotification(context, habitId)
+            }
+        )
+    }
+
+    val updateProgressEntryUseCase: UpdateProgressEntryUseCase by lazy {
+        UpdateProgressEntryUseCase(habitRepository)
+    }
+
+    val deleteProgressEntryUseCase: DeleteProgressEntryUseCase by lazy {
+        DeleteProgressEntryUseCase(habitRepository)
     }
 }

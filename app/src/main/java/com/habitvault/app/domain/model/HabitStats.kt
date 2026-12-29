@@ -23,7 +23,9 @@ data class HabitWithProgress(
     val longestStreak: Int,
     val weeklyHistory: List<WeeklyDayStatus>,
     val completedThisWeek: Int,
-    val isScheduledOnSelectedDate: Boolean
+    val isScheduledOnSelectedDate: Boolean,
+    val measurableProgress: MeasurableProgressSummary? = null,
+    val entriesOnSelectedDate: List<HabitProgressEntry> = emptyList()
 )
 
 data class DailyProgressSummary(

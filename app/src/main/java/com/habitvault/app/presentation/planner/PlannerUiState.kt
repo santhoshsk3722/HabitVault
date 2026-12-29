@@ -32,6 +32,7 @@ data class PlannerUiState(
     val pendingDeleteRoutine: HabitRoutine? = null,
     val pendingCompleteGroup: RoutinePlannerGroup? = null,
     val pendingMoveHabit: Habit? = null,
+    val progressDialogHabitId: Long? = null,
     val feedbackMessage: String? = null,
     val errorMessage: String? = null
 )

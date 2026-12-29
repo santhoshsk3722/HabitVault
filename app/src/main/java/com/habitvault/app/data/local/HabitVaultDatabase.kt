@@ -9,10 +9,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.habitvault.app.data.local.dao.HabitCategoryDao
 import com.habitvault.app.data.local.dao.HabitCompletionLogDao
 import com.habitvault.app.data.local.dao.HabitDao
+import com.habitvault.app.data.local.dao.HabitProgressEntryDao
 import com.habitvault.app.data.local.dao.HabitRoutineDao
 import com.habitvault.app.data.local.entity.HabitCategoryEntity
 import com.habitvault.app.data.local.entity.HabitCompletionLogEntity
 import com.habitvault.app.data.local.entity.HabitEntity
+import com.habitvault.app.data.local.entity.HabitProgressEntryEntity
 import com.habitvault.app.data.local.entity.HabitRoutineEntity
 
 @Database(
@@ -20,9 +22,10 @@ import com.habitvault.app.data.local.entity.HabitRoutineEntity
         HabitCategoryEntity::class,
         HabitRoutineEntity::class,
         HabitEntity::class,
-        HabitCompletionLogEntity::class
+        HabitCompletionLogEntity::class,
+        HabitProgressEntryEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class HabitVaultDatabase : RoomDatabase() {
@@ -30,6 +33,7 @@ abstract class HabitVaultDatabase : RoomDatabase() {
     abstract fun habitCategoryDao(): HabitCategoryDao
     abstract fun habitRoutineDao(): HabitRoutineDao
     abstract fun habitCompletionLogDao(): HabitCompletionLogDao
+    abstract fun habitProgressEntryDao(): HabitProgressEntryDao
 
     companion object {
         private const val DATABASE_NAME = "habitvault.db"
@@ -297,6 +301,42 @@ abstract class HabitVaultDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `habits` ADD COLUMN `tracking_type` TEXT NOT NULL DEFAULT 'STANDARD'"
+                )
+                db.execSQL(
+                    "ALTER TABLE `habits` ADD COLUMN `target_value_scaled` INTEGER"
+                )
+                db.execSQL(
+                    "ALTER TABLE `habits` ADD COLUMN `target_unit` TEXT NOT NULL DEFAULT ''"
+                )
+                db.execSQL(
+                    "ALTER TABLE `habits` ADD COLUMN `target_description` TEXT NOT NULL DEFAULT ''"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `habit_progress_entries` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `habit_id` INTEGER NOT NULL,
+                        `date_epoch_day` INTEGER NOT NULL,
+                        `value_scaled` INTEGER NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `created_at_epoch_millis` INTEGER NOT NULL,
+                        FOREIGN KEY(`habit_id`) REFERENCES `habits`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_habit_progress_entries_habit_id` ON `habit_progress_entries` (`habit_id`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_habit_progress_entries_habit_id_date_epoch_day` ON `habit_progress_entries` (`habit_id`, `date_epoch_day`)"
+                )
+            }
+        }
+
         val SEED_CALLBACK: Callback = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
@@ -310,7 +350,7 @@ abstract class HabitVaultDatabase : RoomDatabase() {
                 HabitVaultDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .addCallback(SEED_CALLBACK)
                 .build()
         }

@@ -13,6 +13,7 @@ data class HabitsUiState(
     val showArchivedSection: Boolean = false,
     val habitPendingArchive: Habit? = null,
     val habitPendingDelete: Habit? = null,
+    val progressDialogHabitId: Long? = null,
     val errorMessage: String? = null
 ) {
     val isSelectedDateToday: Boolean

@@ -1,5 +1,12 @@
 package com.habitvault.app.presentation.common
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,10 +27,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -77,8 +86,24 @@ fun CompletionToggleButton(
     modifier: Modifier = Modifier
 ) {
     val accent = color.toAccentColor()
-    val backgroundColor = if (completed) accent else Color.Transparent
-    val borderColor = if (completed) accent else MaterialTheme.colorScheme.outline
+    val backgroundColor by animateColorAsState(
+        targetValue = if (completed) accent else Color.Transparent,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "completionBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (completed) accent else MaterialTheme.colorScheme.outline,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "completionBorder"
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (completed) 1.06f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "completionScale"
+    )
     val checkTint = contrastingContentColor(accent)
 
     Box(
@@ -96,12 +121,20 @@ fun CompletionToggleButton(
         Box(
             modifier = Modifier
                 .size(28.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
                 .clip(CircleShape)
                 .background(backgroundColor)
                 .border(width = 2.dp, color = borderColor, shape = CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            if (completed) {
+            AnimatedVisibility(
+                visible = completed,
+                enter = scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy)),
+                exit = scaleOut()
+            ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_habit_check),
                     contentDescription = null,

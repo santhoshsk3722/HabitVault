@@ -5,6 +5,7 @@ import com.habitvault.app.domain.model.HabitCategory
 import com.habitvault.app.domain.model.HabitCategoryDraft
 import com.habitvault.app.domain.model.HabitCompletionLog
 import com.habitvault.app.domain.model.HabitDraft
+import com.habitvault.app.domain.model.HabitProgressEntry
 import com.habitvault.app.domain.model.HabitRoutine
 import com.habitvault.app.domain.model.HabitRoutineDraft
 import kotlinx.coroutines.flow.Flow
@@ -50,6 +51,16 @@ interface HabitRepository {
     suspend fun assignHabitToRoutine(habitId: Long, routineId: Long?) = Unit
     suspend fun reorderHabitsInRoutine(routineId: Long?, orderedHabitIds: List<Long>) = Unit
     suspend fun completeEligibleHabitsInRoutine(routineId: Long?, date: LocalDate): List<Long> = emptyList()
+
+    fun observeAllProgressEntries(): Flow<List<HabitProgressEntry>> = flowOf(emptyList())
+    fun observeProgressEntriesForHabitOnDate(habitId: Long, date: LocalDate): Flow<List<HabitProgressEntry>> = flowOf(emptyList())
+    /**
+     * Adds a progress entry and atomically synchronizes [habit_completion_logs] if target is met.
+     * Returns pair of `(entryId, newlyCompletedTodayOrDate)`.
+     */
+    suspend fun addProgressEntry(habitId: Long, date: LocalDate, valueScaled: Long, note: String = ""): Pair<Long, Boolean> = -1L to false
+    suspend fun updateProgressEntry(entryId: Long, valueScaled: Long, note: String): Boolean = false
+    suspend fun deleteProgressEntry(entryId: Long): Boolean = false
 
     /**
      * Marks a habit complete or incomplete for [date].

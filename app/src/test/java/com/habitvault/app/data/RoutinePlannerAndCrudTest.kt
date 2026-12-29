@@ -303,14 +303,14 @@ class RoutinePlannerAndCrudTest {
         )
         repository.setHabitCompletion(habitId, wednesday, true)
 
-        // V4 round trip
-        val v4Payload = backupManager.buildBackupPayload()
-        assertEquals(4, v4Payload.dbSchemaVersion)
-        assertEquals(1, v4Payload.routines.size)
-        val encodedV4 = BackupJsonCodec.encode(v4Payload)
-        val parsedV4 = BackupJsonCodec.decodeAndValidate(encodedV4)
-        assertTrue(parsedV4 is BackupParseResult.Success)
-        backupManager.restoreBackup((parsedV4 as BackupParseResult.Success).payload)
+        // Current schema round trip (preserves v4 routines and assignments)
+        val currentPayload = backupManager.buildBackupPayload()
+        assertEquals(com.habitvault.app.domain.backup.BackupPayload.CURRENT_DB_SCHEMA_VERSION, currentPayload.dbSchemaVersion)
+        assertEquals(1, currentPayload.routines.size)
+        val encodedCurrent = BackupJsonCodec.encode(currentPayload)
+        val parsedCurrent = BackupJsonCodec.decodeAndValidate(encodedCurrent)
+        assertTrue(parsedCurrent is BackupParseResult.Success)
+        backupManager.restoreBackup((parsedCurrent as BackupParseResult.Success).payload)
         assertEquals(1, repository.observeRoutines().first().size)
         assertEquals(routineId, repository.getHabitById(habitId)?.routineId)
 

@@ -1,7 +1,7 @@
 package com.habitvault.app.presentation.planner
 
 import android.app.TimePickerDialog
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -70,8 +70,12 @@ import com.habitvault.app.domain.model.HabitIcon
 import com.habitvault.app.domain.model.HabitRoutine
 import com.habitvault.app.domain.model.HabitWithProgress
 import com.habitvault.app.domain.model.RoutineTemplate
+import com.habitvault.app.presentation.common.AnimatedHabitProgressBar
+import com.habitvault.app.presentation.common.AnimatedPercentText
 import com.habitvault.app.presentation.common.CompletionToggleButton
 import com.habitvault.app.presentation.common.HabitIconBadge
+import com.habitvault.app.presentation.common.MeasurableProgressInline
+import com.habitvault.app.presentation.common.ProgressEntryDialog
 import com.habitvault.app.presentation.common.toAccentColor
 import com.habitvault.app.presentation.common.toDisplayTime
 import com.habitvault.app.presentation.common.toDrawableRes
@@ -111,6 +115,11 @@ fun PlannerScreen(
     onConfirmCompleteRoutine: () -> Unit,
     onDismissCompleteRoutineDialog: () -> Unit,
     onFeedbackShown: () -> Unit,
+    onOpenProgressDialog: (Long) -> Unit = {},
+    onDismissProgressDialog: () -> Unit = {},
+    onAddProgressEntry: (Long, Long, String) -> Unit = { _, _, _ -> },
+    onUpdateProgressEntry: (Long, Long, String) -> Unit = { _, _, _ -> },
+    onDeleteProgressEntry: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -291,6 +300,7 @@ fun PlannerScreen(
                                 onMoveHabitDown = { habitId -> onMoveHabitDown(group, habitId) },
                                 onRequestMoveHabit = onRequestMoveHabit,
                                 onToggleHabit = onToggleHabit,
+                                onOpenProgress = onOpenProgressDialog,
                                 onEditHabit = onEditHabit
                             )
                         }
@@ -310,6 +320,7 @@ fun PlannerScreen(
                                     onMoveHabitDown = { habitId -> onMoveHabitDown(unassigned, habitId) },
                                     onRequestMoveHabit = onRequestMoveHabit,
                                     onToggleHabit = onToggleHabit,
+                                    onOpenProgress = onOpenProgressDialog,
                                     onEditHabit = onEditHabit
                                 )
                             }
@@ -398,12 +409,29 @@ fun PlannerScreen(
             onDismiss = onDismissMoveHabitDialog
         )
     }
+
+    val dialogItem = uiState.progressDialogHabitId?.let { id ->
+        val snap = uiState.snapshot ?: return@let null
+        (snap.routineGroups.flatMap { it.habits } + (snap.unassignedGroup?.habits ?: emptyList()))
+            .firstOrNull { it.habit.id == id }
+    }
+    if (dialogItem != null) {
+        ProgressEntryDialog(
+            habit = dialogItem.habit,
+            date = uiState.today,
+            summary = dialogItem.measurableProgress,
+            entries = dialogItem.entriesOnSelectedDate,
+            onAddEntry = { valueScaled, note -> onAddProgressEntry(dialogItem.habit.id, valueScaled, note) },
+            onUpdateEntry = onUpdateProgressEntry,
+            onDeleteEntry = onDeleteProgressEntry,
+            onDismiss = onDismissProgressDialog
+        )
+    }
 }
 
 @Composable
 private fun PlannerSummaryCard(snapshot: DailyPlannerSnapshot) {
     val targetFraction = (snapshot.summary.completionPercent / 100f).coerceIn(0f, 1f)
-    val animatedProgress by animateFloatAsState(targetValue = targetFraction, label = "plannerProgress")
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -434,22 +462,18 @@ private fun PlannerSummaryCard(snapshot: DailyPlannerSnapshot) {
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                     )
                 }
-                Text(
-                    text = "${snapshot.summary.completionPercent}%",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.primary
+                AnimatedPercentText(
+                    percent = snapshot.summary.completionPercent,
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
-            LinearProgressIndicator(
-                progress = { animatedProgress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp)),
+            AnimatedHabitProgressBar(
+                progressFraction = targetFraction,
                 color = MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
-                strokeCap = StrokeCap.Round
+                height = 8.dp
             )
         }
     }
@@ -508,6 +532,7 @@ private fun RoutineGroupCard(
     onMoveHabitDown: (Long) -> Unit,
     onRequestMoveHabit: (Habit) -> Unit,
     onToggleHabit: (Long) -> Unit,
+    onOpenProgress: (Long) -> Unit,
     onEditHabit: (Long) -> Unit
 ) {
     val routine = group.routine
@@ -515,7 +540,9 @@ private fun RoutineGroupCard(
     val accent = routine?.color?.toAccentColor() ?: MaterialTheme.colorScheme.primary
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
@@ -575,15 +602,11 @@ private fun RoutineGroupCard(
             }
 
             if (group.scheduledCount > 0) {
-                LinearProgressIndicator(
-                    progress = { (group.completionPercent / 100f).coerceIn(0f, 1f) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp)),
+                AnimatedHabitProgressBar(
+                    progressFraction = group.completionPercent / 100f,
                     color = accent,
                     trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f),
-                    strokeCap = StrokeCap.Round
+                    height = 6.dp
                 )
             }
 
@@ -657,7 +680,14 @@ private fun RoutineGroupCard(
                         onMoveUp = { onMoveHabitUp(item.habit.id) },
                         onMoveDown = { onMoveHabitDown(item.habit.id) },
                         onMoveToRoutine = { onRequestMoveHabit(item.habit) },
-                        onToggle = { onToggleHabit(item.habit.id) },
+                        onToggle = {
+                            if (item.habit.trackingType.isMeasurable) {
+                                onOpenProgress(item.habit.id)
+                            } else {
+                                onToggleHabit(item.habit.id)
+                            }
+                        },
+                        onOpenProgress = { onOpenProgress(item.habit.id) },
                         onEdit = { onEditHabit(item.habit.id) }
                     )
                 }
@@ -675,6 +705,7 @@ private fun PlannerHabitRow(
     onMoveDown: () -> Unit,
     onMoveToRoutine: () -> Unit,
     onToggle: () -> Unit,
+    onOpenProgress: () -> Unit,
     onEdit: () -> Unit
 ) {
     val habit = item.habit
@@ -730,6 +761,14 @@ private fun PlannerHabitRow(
                         stringResource(R.string.cd_mark_complete, habit.name)
                     },
                     onClick = onToggle
+                )
+            }
+            item.measurableProgress?.let { summary ->
+                Spacer(modifier = Modifier.height(6.dp))
+                MeasurableProgressInline(
+                    habit = habit,
+                    summary = summary,
+                    onOpenEntries = onOpenProgress
                 )
             }
             Row(

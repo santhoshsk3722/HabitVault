@@ -5,6 +5,7 @@ import com.habitvault.app.data.local.HabitVaultDatabase
 import com.habitvault.app.data.local.entity.HabitCategoryEntity
 import com.habitvault.app.data.local.entity.HabitCompletionLogEntity
 import com.habitvault.app.data.local.entity.HabitEntity
+import com.habitvault.app.data.local.entity.HabitProgressEntryEntity
 import com.habitvault.app.data.local.entity.HabitRoutineEntity
 import com.habitvault.app.data.mapper.toDomain
 import com.habitvault.app.domain.model.Habit
@@ -14,8 +15,10 @@ import com.habitvault.app.domain.model.HabitCompletionLog
 import com.habitvault.app.domain.model.HabitDraft
 import com.habitvault.app.domain.model.HabitFrequency
 import com.habitvault.app.domain.model.HabitFrequencyType
+import com.habitvault.app.domain.model.HabitProgressEntry
 import com.habitvault.app.domain.model.HabitRoutine
 import com.habitvault.app.domain.model.HabitRoutineDraft
+import com.habitvault.app.domain.model.HabitTrackingType
 import com.habitvault.app.domain.repository.CategoryDeleteOutcome
 import com.habitvault.app.domain.repository.HabitRepository
 import kotlinx.coroutines.flow.Flow
@@ -33,6 +36,7 @@ class HabitRepositoryImpl(
     private val categoryDao = database.habitCategoryDao()
     private val routineDao = database.habitRoutineDao()
     private val completionLogDao = database.habitCompletionLogDao()
+    private val progressEntryDao = database.habitProgressEntryDao()
 
     override fun observeActiveHabits(): Flow<List<Habit>> =
         habitDao.observeActiveHabitsWithCategory().map { rows ->
@@ -98,7 +102,15 @@ class HabitRepositoryImpl(
             reminderMinutesOfDay = draft.reminderTime?.let { it.hour * 60 + it.minute },
             startDateEpochDay = draft.startDate.toEpochDay(),
             routineId = resolvedRoutineId,
-            routineSortOrder = nextRoutineOrder
+            routineSortOrder = nextRoutineOrder,
+            trackingType = draft.trackingType.key,
+            targetValueScaled = if (draft.trackingType.isMeasurable) draft.targetValueScaled else null,
+            targetUnit = when (draft.trackingType) {
+                HabitTrackingType.STANDARD -> ""
+                HabitTrackingType.DURATION -> "min"
+                HabitTrackingType.NUMERIC -> draft.targetUnit.trim()
+            },
+            targetDescription = if (draft.trackingType.isMeasurable) draft.targetDescription.trim() else ""
         )
         val id = habitDao.insert(entity)
         onDataChanged()
@@ -138,7 +150,15 @@ class HabitRepositoryImpl(
             reminderMinutesOfDay = draft.reminderTime?.let { it.hour * 60 + it.minute },
             startDateEpochDay = draft.startDate.toEpochDay(),
             routineId = resolvedRoutineId,
-            routineSortOrder = resolvedRoutineSortOrder
+            routineSortOrder = resolvedRoutineSortOrder,
+            trackingType = draft.trackingType.key,
+            targetValueScaled = if (draft.trackingType.isMeasurable) draft.targetValueScaled else null,
+            targetUnit = when (draft.trackingType) {
+                HabitTrackingType.STANDARD -> ""
+                HabitTrackingType.DURATION -> "min"
+                HabitTrackingType.NUMERIC -> draft.targetUnit.trim()
+            },
+            targetDescription = if (draft.trackingType.isMeasurable) draft.targetDescription.trim() else ""
         )
         habitDao.update(updated)
         onDataChanged()
@@ -384,6 +404,115 @@ class HabitRepositoryImpl(
             onDataChanged()
         }
         return newlyCompletedIds
+    }
+
+    override fun observeAllProgressEntries(): Flow<List<HabitProgressEntry>> =
+        progressEntryDao.observeAllEntries().map { rows -> rows.map { it.toDomain() } }
+
+    override fun observeProgressEntriesForHabitOnDate(
+        habitId: Long,
+        date: LocalDate
+    ): Flow<List<HabitProgressEntry>> =
+        progressEntryDao.observeEntriesForHabitOnDate(habitId, date.toEpochDay())
+            .map { rows -> rows.map { it.toDomain() } }
+
+    override suspend fun addProgressEntry(
+        habitId: Long,
+        date: LocalDate,
+        valueScaled: Long,
+        note: String
+    ): Pair<Long, Boolean> {
+        if (valueScaled <= 0L) return -1L to false
+        val epochDay = date.toEpochDay()
+        val outcome = database.withTransaction {
+            val habit = habitDao.getById(habitId) ?: return@withTransaction (-1L to false)
+            if (habit.isArchived) return@withTransaction (-1L to false)
+            val trackingType = HabitTrackingType.fromKey(habit.trackingType)
+            if (!trackingType.isMeasurable) return@withTransaction (-1L to false)
+            if (date.isBefore(LocalDate.ofEpochDay(habit.startDateEpochDay))) {
+                return@withTransaction (-1L to false)
+            }
+
+            val entryId = progressEntryDao.insert(
+                HabitProgressEntryEntity(
+                    habitId = habitId,
+                    dateEpochDay = epochDay,
+                    valueScaled = valueScaled,
+                    note = note.trim(),
+                    createdAtEpochMillis = nowEpochMillis()
+                )
+            )
+            val newlyCompleted = syncCompletionLogForTarget(habit, epochDay)
+            entryId to newlyCompleted
+        }
+        if (outcome.first > 0L) onDataChanged()
+        return outcome
+    }
+
+    override suspend fun updateProgressEntry(
+        entryId: Long,
+        valueScaled: Long,
+        note: String
+    ): Boolean {
+        if (valueScaled <= 0L) return false
+        val updated = database.withTransaction {
+            val existing = progressEntryDao.getById(entryId) ?: return@withTransaction false
+            val habit = habitDao.getById(existing.habitId) ?: return@withTransaction false
+            if (habit.isArchived) return@withTransaction false
+
+            progressEntryDao.update(
+                existing.copy(
+                    valueScaled = valueScaled,
+                    note = note.trim()
+                )
+            )
+            syncCompletionLogForTarget(habit, existing.dateEpochDay)
+            true
+        }
+        if (updated) onDataChanged()
+        return updated
+    }
+
+    override suspend fun deleteProgressEntry(entryId: Long): Boolean {
+        val deleted = database.withTransaction {
+            val existing = progressEntryDao.getById(entryId) ?: return@withTransaction false
+            val habit = habitDao.getById(existing.habitId)
+            if (habit != null && habit.isArchived) return@withTransaction false
+
+            val count = progressEntryDao.deleteById(entryId)
+            if (count > 0 && habit != null) {
+                syncCompletionLogForTarget(habit, existing.dateEpochDay)
+            }
+            count > 0
+        }
+        if (deleted) onDataChanged()
+        return deleted
+    }
+
+    /**
+     * Synchronizes binary [habit_completion_logs] with accumulated progress entries for measurable habits.
+     * Returns true if the habit transitioned to completed on [dateEpochDay].
+     */
+    private suspend fun syncCompletionLogForTarget(
+        habit: HabitEntity,
+        dateEpochDay: Long
+    ): Boolean {
+        val target = habit.targetValueScaled ?: return false
+        if (target <= 0L) return false
+        val total = progressEntryDao.sumScaledValueForDate(habit.id, dateEpochDay)
+        return if (total >= target) {
+            val inserted = completionLogDao.insertIgnoreDuplicate(
+                HabitCompletionLogEntity(
+                    habitId = habit.id,
+                    dateEpochDay = dateEpochDay,
+                    completedAtEpochMillis = nowEpochMillis()
+                )
+            )
+            inserted != -1L
+        } else {
+            completionLogDao.deleteForHabitAndDate(habit.id, dateEpochDay)
+            false
+        }
     }
 
     override suspend fun setHabitCompletion(
