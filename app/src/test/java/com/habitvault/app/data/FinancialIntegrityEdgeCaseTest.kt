@@ -142,4 +142,34 @@ class FinancialIntegrityEdgeCaseTest {
         assertTrue(parsed is BackupParseResult.Failure)
         assertTrue((parsed as BackupParseResult.Failure).errorMessage.contains("Unsupported dbSchemaVersion"))
     }
+
+    @Test
+    fun financeCsvExporterEscapesValuesAndExcludesDemoRecords() {
+        val cats = mapOf(1L to com.habitvault.app.domain.finance.FinanceCategory(1L, "Food, Drinks", FinanceCategoryType.EXPENSE, "flame", "coral", 0))
+        val genuine = com.habitvault.app.domain.finance.FinanceTransaction(
+            id = 1L, type = com.habitvault.app.domain.finance.TransactionType.EXPENSE, amountMinor = 45_050L,
+            currencyCode = "INR", categoryId = 1L, merchant = "Cafe \"Bistro\"", note = "Tea, snacks",
+            paymentMethod = "UPI", accountLast4 = "", occurredDate = LocalDate.of(2026, 12, 30),
+            occurredAtEpochMillis = 100L, createdAtEpochMillis = 100L, isDemo = false
+        )
+        val demo = genuine.copy(id = 2L, merchant = "Demo Merchant", isDemo = true)
+        val csv = com.habitvault.app.domain.finance.FinanceCsvExporter.exportTransactionsCsv(listOf(genuine, demo), cats)
+        assertTrue(csv.contains("Date,Type,Amount,Currency,Category,Merchant,Payment Method,Note"))
+        assertTrue(csv.contains("2026-12-30,Expense,450.50,INR,\"Food, Drinks\",\"Cafe \"\"Bistro\"\"\",UPI,\"Tea, snacks\""))
+        assertTrue(!csv.contains("Demo Merchant"))
+    }
+
+    @Test
+    fun dailyReflectionStorePersistsMoodAndNotePerDate() {
+        val store = com.habitvault.app.data.settings.DailyReflectionStore(ApplicationProvider.getApplicationContext())
+        val d1 = LocalDate.of(2026, 12, 30)
+        val d2 = LocalDate.of(2026, 12, 31)
+        store.save(d1, com.habitvault.app.data.settings.DailyMood.FOCUSED, "Completed deep work")
+        val loaded1 = store.load(d1)
+        val loaded2 = store.load(d2)
+        assertEquals(com.habitvault.app.data.settings.DailyMood.FOCUSED, loaded1.mood)
+        assertEquals("Completed deep work", loaded1.note)
+        assertNull(loaded2.mood)
+        assertEquals("", loaded2.note)
+    }
 }

@@ -38,7 +38,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -103,6 +106,8 @@ fun DashboardScreen(
     onOpenNotifications: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    var showFocusTimerSheet by remember { mutableStateOf(false) }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -371,6 +376,7 @@ fun DashboardScreen(
                     QuickActionPill("+ Expense", HvCoral, onQuickAddExpense)
                     QuickActionPill("+ Income", HvEmerald, onQuickAddIncome)
                     QuickActionPill("+ Habit", HvTeal, onAddHabit)
+                    QuickActionPill("Focus Timer", HvIndigo, { showFocusTimerSheet = true })
                     QuickActionPill("Transactions", HvAmber, onOpenMoney)
                     QuickActionPill("Weekly Review", HvIndigo, onOpenWeeklyReview)
                     QuickActionPill("AI Coach", HvPurple, onOpenAiAssistant)
@@ -578,7 +584,82 @@ fun DashboardScreen(
                     }
                 }
             }
+            item(key = "daily_reflection") {
+                val context = LocalContext.current
+                val reflectionStore = remember(context) {
+                    com.habitvault.app.data.settings.DailyReflectionStore(context)
+                }
+                val savedReflection = remember(uiState.today) { reflectionStore.load(uiState.today) }
+                var selectedMood by remember(uiState.today) { mutableStateOf(savedReflection.mood) }
+                var reflectionNote by remember(uiState.today) { mutableStateOf(savedReflection.note) }
+                var savedAck by remember(uiState.today) { mutableStateOf(false) }
+
+                BentoCard(modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
+                    Text(
+                        text = "Daily Check-In",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        com.habitvault.app.data.settings.DailyMood.entries.forEach { mood ->
+                            androidx.compose.material3.FilterChip(
+                                selected = selectedMood == mood,
+                                onClick = {
+                                    selectedMood = mood
+                                    reflectionStore.save(uiState.today, mood, reflectionNote)
+                                    savedAck = true
+                                },
+                                label = { Text(mood.label, maxLines = 1) }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    androidx.compose.material3.OutlinedTextField(
+                        value = reflectionNote,
+                        onValueChange = {
+                            reflectionNote = it
+                            savedAck = false
+                        },
+                        label = { Text("Quick reflection (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (savedAck) "Saved locally" else "Stored offline for ${uiState.today}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (savedAck) HvEmerald else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        androidx.compose.material3.TextButton(
+                            onClick = {
+                                reflectionStore.save(uiState.today, selectedMood, reflectionNote)
+                                savedAck = true
+                            }
+                        ) {
+                            Text("Save Check-In")
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    if (showFocusTimerSheet) {
+        com.habitvault.app.presentation.common.FocusTimerBottomSheet(
+            durationHabits = uiState.todayHabits.map { it.habit },
+            onLogMinutesToHabit = { habitId, mins ->
+                onAddProgressEntry(habitId, mins * 60L, "Focus Timer")
+            },
+            onDismiss = { showFocusTimerSheet = false }
+        )
     }
 
     val dialogItem = uiState.progressDialogHabitId?.let { id ->

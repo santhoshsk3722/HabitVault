@@ -540,4 +540,41 @@ class HabitVaultComposeUiTest {
         composeRule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Cannot send: online chat service is unavailable in offline mode."))
         composeRule.onNodeWithText("Cannot send: online chat service is unavailable in offline mode.").assertIsDisplayed()
     }
+
+    @Test
+    fun homeDashboardFocusTimerSheetAndDailyCheckInWork() {
+        var loggedEntry: Triple<Long, Long, String>? = null
+        val durationHabit = sampleHabit.copy(
+            id = 22L,
+            name = "Deep Study",
+            trackingType = com.habitvault.app.domain.model.HabitTrackingType.DURATION
+        )
+        composeRule.setContent {
+            HabitVaultTheme {
+                DashboardScreen(
+                    uiState = DashboardUiState(
+                        isLoading = false,
+                        today = today,
+                        todayHabits = listOf(HabitWithProgress(durationHabit, false, 0, 0, emptyList(), 0, true)),
+                        summary = DailyProgressSummary(today, 1, 1, 0, 0)
+                    ),
+                    onAddHabit = {}, onEditHabit = {}, onToggleHabit = {},
+                    onAddProgressEntry = { id, secs, note -> loggedEntry = Triple(id, secs, note) }
+                )
+            }
+        }
+        composeRule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Daily Check-In"))
+        composeRule.onNodeWithText("Daily Check-In").assertIsDisplayed()
+        composeRule.onNodeWithText("Focused").performClick()
+        composeRule.onNodeWithText("Saved locally").assertIsDisplayed()
+
+        composeRule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Focus Timer"))
+        composeRule.onNodeWithText("Focus Timer").performClick()
+        composeRule.mainClock.advanceTimeBy(500)
+        composeRule.onNodeWithText("25:00").assertIsDisplayed()
+        composeRule.onNodeWithText("45m").performClick()
+        composeRule.onNodeWithText("45:00").assertIsDisplayed()
+        composeRule.onNodeWithText("Log 45m to selected habit").performClick()
+        assertEquals(Triple(22L, 45L * 60L, "Focus Timer"), loggedEntry)
+    }
 }

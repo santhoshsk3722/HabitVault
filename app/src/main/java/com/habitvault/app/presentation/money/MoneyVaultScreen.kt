@@ -1,5 +1,8 @@
 package com.habitvault.app.presentation.money
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -153,6 +156,28 @@ fun MoneyVaultScreen(
     var showHabitRuleDialog by remember { mutableStateOf(false) }
     var pendingToConfirm by remember { mutableStateOf<PendingTransaction?>(null) }
     var showQuickExpenseSheet by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+    val csvExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            val csvContent = com.habitvault.app.domain.finance.FinanceCsvExporter.exportTransactionsCsv(
+                transactions = uiState.transactions,
+                categoriesById = uiState.categories.associateBy { it.id }
+            )
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { stream ->
+                    stream.write(csvContent.toByteArray(Charsets.UTF_8))
+                }
+            }.isSuccess
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar(
+                    if (ok) "Exported transactions CSV." else "Failed to export CSV."
+                )
+            }
+        }
+    }
 
     LaunchedEffect(initialQuickAddType) {
         if (initialQuickAddType != null) {
@@ -485,6 +510,13 @@ fun MoneyVaultScreen(
                                         onClick = { onSelectTypeFilter(type) },
                                         label = { Text(type.label) }
                                     )
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        csvExportLauncher.launch("HabitVault-transactions-${uiState.selectedMonth}.csv")
+                                    }
+                                ) {
+                                    Text("Export CSV")
                                 }
                             }
                         }
