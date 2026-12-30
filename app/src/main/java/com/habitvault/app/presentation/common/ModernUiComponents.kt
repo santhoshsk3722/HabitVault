@@ -499,3 +499,170 @@ fun SettingsRowItem(
         }
     }
 }
+
+/**
+ * Reusable Navy Bento skeleton loading placeholder card.
+ */
+@Composable
+fun SkeletonLoadingCard(
+    modifier: Modifier = Modifier,
+    lines: Int = 3
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(com.habitvault.app.presentation.theme.HvRadius.Card),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        tonalElevation = com.habitvault.app.presentation.theme.HvElevation.Card
+    ) {
+        Column(
+            modifier = Modifier.padding(com.habitvault.app.presentation.theme.HvSpacing.Md),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            repeat(lines.coerceIn(1, 5)) { index ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(if (index == lines - 1) 0.55f else 0.9f)
+                        .height(if (index == 0) 18.dp else 12.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Reusable error state card with optional retry action.
+ */
+@Composable
+fun ErrorStateCard(
+    title: String,
+    message: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(com.habitvault.app.presentation.theme.HvRadius.Card),
+        color = MaterialTheme.colorScheme.errorContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f))
+    ) {
+        Column(
+            modifier = Modifier.padding(com.habitvault.app.presentation.theme.HvSpacing.Md),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            if (actionLabel != null && onAction != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Button(onClick = onAction) {
+                    Text(actionLabel)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Reusable offline-first notice banner.
+ */
+@Composable
+fun OfflineBanner(
+    title: String = "Offline mode",
+    message: String = "Core HabitVault tracking and financial data remain available locally.",
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(com.habitvault.app.presentation.theme.HvRadius.Chip),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/**
+ * Reusable permission-required prompt card with clear call to action.
+ */
+@Composable
+fun PermissionRequiredBanner(
+    title: String,
+    message: String,
+    actionLabel: String,
+    onGrantClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(com.habitvault.app.presentation.theme.HvRadius.Card),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f))
+    ) {
+        Column(
+            modifier = Modifier.padding(com.habitvault.app.presentation.theme.HvSpacing.Md),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer
+            )
+            Button(onClick = onGrantClick) {
+                Text(actionLabel)
+            }
+        }
+    }
+}
+
+/**
+ * Reusable success feedback pill/banner.
+ */
+@Composable
+fun SuccessFeedbackBanner(
+    message: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(com.habitvault.app.presentation.theme.HvRadius.Chip),
+        color = com.habitvault.app.presentation.theme.HvEmerald.copy(alpha = 0.16f),
+        border = BorderStroke(1.dp, com.habitvault.app.presentation.theme.HvEmerald.copy(alpha = 0.45f))
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+            color = com.habitvault.app.presentation.theme.HvEmerald,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+        )
+    }
+}

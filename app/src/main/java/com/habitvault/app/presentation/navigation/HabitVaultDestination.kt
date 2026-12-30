@@ -29,6 +29,11 @@ enum class HabitVaultDestination(
         labelResId = R.string.nav_analytics,
         iconResId = R.drawable.ic_nav_analytics
     ),
+    SOCIAL(
+        route = "social",
+        labelResId = R.string.nav_social,
+        iconResId = R.drawable.ic_nav_social
+    ),
     SETTINGS(
         route = "settings",
         labelResId = R.string.nav_settings,

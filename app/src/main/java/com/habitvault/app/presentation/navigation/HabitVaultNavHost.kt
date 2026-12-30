@@ -95,28 +95,27 @@ fun HabitVaultNavHost(
     val navController = rememberNavController()
     val coroutineScope = rememberCoroutineScope()
     val backStackEntry by navController.currentBackStackEntryAsState()
+    var showMoreNavSheet by remember { mutableStateOf(false) }
+
+    fun navigateToTab(route: String) {
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     LaunchedEffect(openSettingsRequested) {
         if (openSettingsRequested) {
-            navController.navigate(HabitVaultDestination.SETTINGS.route) {
-                popUpTo(navController.graph.findStartDestination().id) {
-                    saveState = true
-                }
-                launchSingleTop = true
-                restoreState = true
-            }
+            navigateToTab(HabitVaultDestination.SETTINGS.route)
             onOpenSettingsHandled()
         }
     }
     LaunchedEffect(openMoneyPendingRequested) {
         if (openMoneyPendingRequested) {
-            navController.navigate(HabitVaultDestination.MONEY.route) {
-                popUpTo(navController.graph.findStartDestination().id) {
-                    saveState = true
-                }
-                launchSingleTop = true
-                restoreState = true
-            }
+            navigateToTab(HabitVaultDestination.MONEY.route)
         }
     }
     val currentDestination = backStackEntry?.destination
@@ -125,6 +124,8 @@ fun HabitVaultNavHost(
     }
     val motion = LocalMotionConfig.current
     var pendingQuickAddType by remember { mutableStateOf<TransactionType?>(null) }
+    val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    val useCompactMoreOverflow = screenWidthDp < 360
 
     val financeOverviewFlow = remember(appContainer) {
         val fin = appContainer.financeRepository
@@ -165,7 +166,17 @@ fun HabitVaultNavHost(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
                         tonalElevation = 0.dp
                     ) {
-                        HabitVaultDestination.entries.forEach { destination ->
+                        val visibleDestinations = if (useCompactMoreOverflow) {
+                            listOf(
+                                HabitVaultDestination.DASHBOARD,
+                                HabitVaultDestination.HABITS,
+                                HabitVaultDestination.MONEY,
+                                HabitVaultDestination.ANALYTICS
+                            )
+                        } else {
+                            HabitVaultDestination.entries
+                        }
+                        visibleDestinations.forEach { destination ->
                             val selected = currentDestination?.hierarchy?.any {
                                 it.route == destination.route
                             } == true
@@ -177,15 +188,7 @@ fun HabitVaultNavHost(
                             )
                             NavigationBarItem(
                                 selected = selected,
-                                onClick = {
-                                    navController.navigate(destination.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
-                                        }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
+                                onClick = { navigateToTab(destination.route) },
                                 icon = {
                                     Icon(
                                         painter = painterResource(destination.iconResId),
@@ -200,7 +203,39 @@ fun HabitVaultNavHost(
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            )
+                        }
+                        if (useCompactMoreOverflow) {
+                            val overflowSelected = currentDestination?.hierarchy?.any {
+                                it.route == HabitVaultDestination.SOCIAL.route || it.route == HabitVaultDestination.SETTINGS.route
+                            } == true
+                            val moreLabel = stringResource(com.habitvault.app.R.string.nav_more)
+                            NavigationBarItem(
+                                selected = overflowSelected,
+                                onClick = { showMoreNavSheet = true },
+                                icon = {
+                                    Icon(
+                                        painter = painterResource(com.habitvault.app.R.drawable.ic_nav_settings),
+                                        contentDescription = moreLabel
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = moreLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 },
                                 colors = NavigationBarItemDefaults.colors(
@@ -263,29 +298,17 @@ fun HabitVaultNavHost(
                     onOpenAiAssistant = { navController.navigate(AI_ASSISTANT_ROUTE) },
                     onOpenWeeklyReview = { navController.navigate(WEEKLY_REVIEW_ROUTE) },
                     financeOverview = financeOverview,
-                    onOpenMoney = {
-                        navController.navigate(HabitVaultDestination.MONEY.route) {
-                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
+                    onOpenMoney = { navigateToTab(HabitVaultDestination.MONEY.route) },
                     onQuickAddExpense = {
                         pendingQuickAddType = TransactionType.EXPENSE
-                        navController.navigate(HabitVaultDestination.MONEY.route) {
-                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
+                        navigateToTab(HabitVaultDestination.MONEY.route)
                     },
                     onQuickAddIncome = {
                         pendingQuickAddType = TransactionType.INCOME
-                        navController.navigate(HabitVaultDestination.MONEY.route) {
-                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    }
+                        navigateToTab(HabitVaultDestination.MONEY.route)
+                    },
+                    onOpenProfile = { navigateToTab(HabitVaultDestination.SETTINGS.route) },
+                    onOpenNotifications = { navigateToTab(HabitVaultDestination.SETTINGS.route) }
                 )
             }
 
@@ -454,6 +477,12 @@ fun HabitVaultNavHost(
                     onSelectCalendarDate = viewModel::selectCalendarDate,
                     onUnarchiveHabit = viewModel::unarchiveHabit,
                     financeOverview = financeOverview
+                )
+            }
+
+            composable(HabitVaultDestination.SOCIAL.route) {
+                com.habitvault.app.presentation.social.SocialScreen(
+                    onOpenProfilePrivacy = { navigateToTab(HabitVaultDestination.SETTINGS.route) }
                 )
             }
 
@@ -693,6 +722,40 @@ fun HabitVaultNavHost(
                     onSaveCategory = viewModel::saveCategory,
                     onDismissEditorDialog = viewModel::dismissEditorDialog,
                     onFeedbackShown = viewModel::consumeFeedback
+                )
+            }
+        }
+    }
+
+    if (showMoreNavSheet) {
+        @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+        androidx.compose.material3.ModalBottomSheet(
+            onDismissRequest = { showMoreNavSheet = false },
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                topStart = com.habitvault.app.presentation.theme.HvRadius.BottomSheet,
+                topEnd = com.habitvault.app.presentation.theme.HvRadius.BottomSheet
+            )
+        ) {
+            androidx.compose.foundation.layout.Column(
+                modifier = Modifier.padding(bottom = com.habitvault.app.presentation.theme.HvSpacing.Lg)
+            ) {
+                com.habitvault.app.presentation.common.SettingsRowItem(
+                    iconRes = HabitVaultDestination.SOCIAL.iconResId,
+                    title = stringResource(HabitVaultDestination.SOCIAL.labelResId),
+                    subtitle = "Accountability & privacy-first controls",
+                    onClick = {
+                        showMoreNavSheet = false
+                        navigateToTab(HabitVaultDestination.SOCIAL.route)
+                    }
+                )
+                com.habitvault.app.presentation.common.SettingsRowItem(
+                    iconRes = HabitVaultDestination.SETTINGS.iconResId,
+                    title = stringResource(HabitVaultDestination.SETTINGS.labelResId),
+                    subtitle = "Account, preferences, backups & Test Centre",
+                    onClick = {
+                        showMoreNavSheet = false
+                        navigateToTab(HabitVaultDestination.SETTINGS.route)
+                    }
                 )
             }
         }

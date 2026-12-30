@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -151,12 +152,17 @@ fun MoneyVaultScreen(
     var contribGoal by remember { mutableStateOf<Pair<SavingsGoal, SavingsContributionType>?>(null) }
     var showHabitRuleDialog by remember { mutableStateOf(false) }
     var pendingToConfirm by remember { mutableStateOf<PendingTransaction?>(null) }
+    var showQuickExpenseSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(initialQuickAddType) {
         if (initialQuickAddType != null) {
-            defaultTxType = initialQuickAddType
-            editingTx = null
-            showTxDialog = true
+            if (initialQuickAddType == TransactionType.EXPENSE) {
+                showQuickExpenseSheet = true
+            } else {
+                defaultTxType = initialQuickAddType
+                editingTx = null
+                showTxDialog = true
+            }
             onQuickAddHandled()
         }
     }
@@ -182,6 +188,7 @@ fun MoneyVaultScreen(
         floatingActionButton = {
             if (uiState.selectedTab != MoneyVaultTab.PENDING && uiState.selectedTab != MoneyVaultTab.INSIGHTS) {
                 val fabLabel = when (uiState.selectedTab) {
+                    MoneyVaultTab.OVERVIEW -> "Quick Expense"
                     MoneyVaultTab.TRANSACTIONS -> "Add Entry"
                     MoneyVaultTab.PENDING -> "Review"
                     MoneyVaultTab.INSIGHTS -> "Insights"
@@ -193,6 +200,7 @@ fun MoneyVaultScreen(
                 ExtendedFloatingActionButton(
                     onClick = {
                         when (uiState.selectedTab) {
+                            MoneyVaultTab.OVERVIEW -> showQuickExpenseSheet = true
                             MoneyVaultTab.TRANSACTIONS -> {
                                 editingTx = null
                                 defaultTxType = TransactionType.EXPENSE
@@ -401,6 +409,56 @@ fun MoneyVaultScreen(
             }
 
             when (uiState.selectedTab) {
+                MoneyVaultTab.OVERVIEW -> {
+                    val m = uiState.overview?.monthSummary
+                    item(key = "overview_summary_card") {
+                        BentoCard(modifier = Modifier.fillMaxWidth()) {
+                            Text("Monthly Overview", style = MaterialTheme.typography.titleMedium)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Income", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(MoneyFormatter.format(m?.incomeMinor ?: 0L), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = HvEmerald)
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Expenses", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(MoneyFormatter.format(m?.netExpenseMinor ?: 0L), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = HvCoral)
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Net Balance", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(MoneyFormatter.format(m?.netCashflowMinor ?: 0L), style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"))
+                            }
+                            m?.overallBudgetStatus?.let { bs ->
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Budget Remaining", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(MoneyFormatter.format(bs.remainingMinor), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Button(
+                                onClick = { showQuickExpenseSheet = true },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Quick Expense Entry")
+                            }
+                        }
+                    }
+                    val topCats = m?.spendByCategory.orEmpty().take(3)
+                    if (topCats.isNotEmpty()) {
+                        item(key = "overview_top_cats") {
+                            BentoCard(modifier = Modifier.fillMaxWidth()) {
+                                Text("Top Categories", style = MaterialTheme.typography.titleSmall)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                topCats.forEach { cat ->
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(cat.categoryName, style = MaterialTheme.typography.bodySmall)
+                                        Text(MoneyFormatter.format(cat.netSpendMinor), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 MoneyVaultTab.TRANSACTIONS -> {
                     item(key = "tx_filters") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -757,6 +815,121 @@ fun MoneyVaultScreen(
             },
             onReviewLater = { pendingToConfirm = null }
         )
+    }
+
+    if (showQuickExpenseSheet) {
+        QuickExpenseBottomSheet(
+            categories = uiState.categories.filter { it.type == FinanceCategoryType.EXPENSE },
+            onSave = { minor, catId, merchant, note ->
+                onSaveTransaction(
+                    null,
+                    TransactionType.EXPENSE,
+                    minor,
+                    catId,
+                    merchant,
+                    note,
+                    "UPI",
+                    LocalDate.now()
+                )
+                showQuickExpenseSheet = false
+            },
+            onDismiss = { showQuickExpenseSheet = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuickExpenseBottomSheet(
+    categories: List<FinanceCategory>,
+    onSave: (Long, Long?, String, String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var amountText by remember { mutableStateOf("") }
+    var selectedCatId by remember { mutableStateOf(categories.firstOrNull()?.id) }
+    var showOptional by remember { mutableStateOf(false) }
+    var merchant by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(
+            topStart = com.habitvault.app.presentation.theme.HvRadius.BottomSheet,
+            topEnd = com.habitvault.app.presentation.theme.HvRadius.BottomSheet
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Quick Expense", style = MaterialTheme.typography.headlineSmall)
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = { amountText = it; error = null },
+                label = { Text("Amount (₹) *") },
+                placeholder = { Text("0.00") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (categories.isNotEmpty()) {
+                Text("Category", style = MaterialTheme.typography.labelMedium)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    categories.forEach { c ->
+                        FilterChip(
+                            selected = selectedCatId == c.id,
+                            onClick = { selectedCatId = c.id },
+                            label = { Text(c.name) }
+                        )
+                    }
+                }
+            }
+            TextButton(onClick = { showOptional = !showOptional }) {
+                Text(if (showOptional) "Hide optional details" else "Add merchant / note (optional)")
+            }
+            if (showOptional) {
+                OutlinedTextField(
+                    value = merchant,
+                    onValueChange = { merchant = it },
+                    label = { Text("Merchant") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text("Note") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            error?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            Button(
+                onClick = {
+                    val minor = MoneyFormatter.parseToMinorUnits(amountText)
+                    if (minor == null) {
+                        error = "Enter a valid positive amount (up to 2 decimals)."
+                    } else {
+                        onSave(minor, selectedCatId, merchant, note)
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) {
+                Text("Save Expense")
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
     }
 }
 

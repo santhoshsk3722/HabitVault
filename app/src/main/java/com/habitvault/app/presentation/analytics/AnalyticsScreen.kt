@@ -87,9 +87,9 @@ private val MonthYearFormatter: DateTimeFormatter =
     DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
 
 enum class AnalyticsSectionTab(val label: String) {
+    COMBINED("Combined"),
     HABITS("Habits"),
-    MONEY("Money"),
-    COMBINED("Combined")
+    MONEY("Money")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -107,7 +107,7 @@ fun AnalyticsScreen(
     financeOverview: FinanceOverview? = null,
     modifier: Modifier = Modifier
 ) {
-    var selectedSection by remember { mutableStateOf(AnalyticsSectionTab.HABITS) }
+    var selectedSection by remember { mutableStateOf(AnalyticsSectionTab.COMBINED) }
     Scaffold(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),

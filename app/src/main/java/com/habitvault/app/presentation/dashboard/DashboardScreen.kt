@@ -99,6 +99,8 @@ fun DashboardScreen(
     onOpenMoney: () -> Unit = {},
     onQuickAddExpense: () -> Unit = {},
     onQuickAddIncome: () -> Unit = {},
+    onOpenProfile: () -> Unit = {},
+    onOpenNotifications: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Scaffold(
@@ -134,7 +136,11 @@ fun DashboardScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "header") {
-                ModernDashboardHeader(today = uiState.today)
+                ModernDashboardHeader(
+                    today = uiState.today,
+                    onOpenNotifications = onOpenNotifications,
+                    onOpenProfile = onOpenProfile
+                )
             }
 
             item(key = "progress_hero") {
@@ -188,6 +194,8 @@ fun DashboardScreen(
                                     )
                                 }
                                 Column {
+                                    val remaining = (uiState.summary.scheduledTodayCount - uiState.summary.completedTodayCount).coerceAtLeast(0)
+                                    val bestStreak = uiState.todayHabits.maxOfOrNull { it.currentStreak } ?: 0
                                     Text(
                                         text = "${uiState.summary.completedTodayCount}/${uiState.summary.scheduledTodayCount}",
                                         style = MaterialTheme.typography.titleLarge.copy(
@@ -197,10 +205,11 @@ fun DashboardScreen(
                                         color = Color.White
                                     )
                                     Text(
-                                        text = "${uiState.summary.totalActiveHabits} active",
+                                        text = if (bestStreak > 0) "$remaining left • ${bestStreak}d streak" else "$remaining left • ${uiState.summary.totalActiveHabits} active",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White.copy(alpha = 0.82f),
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -361,6 +370,8 @@ fun DashboardScreen(
                 ) {
                     QuickActionPill("+ Expense", HvCoral, onQuickAddExpense)
                     QuickActionPill("+ Income", HvEmerald, onQuickAddIncome)
+                    QuickActionPill("+ Habit", HvTeal, onAddHabit)
+                    QuickActionPill("Transactions", HvAmber, onOpenMoney)
                     QuickActionPill("Weekly Review", HvIndigo, onOpenWeeklyReview)
                     QuickActionPill("AI Coach", HvPurple, onOpenAiAssistant)
                 }
@@ -369,26 +380,14 @@ fun DashboardScreen(
             when {
                 uiState.isLoading -> {
                     item(key = "loading") {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(20.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(16.dp)
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(22.dp),
-                                    strokeWidth = 2.5.dp
-                                )
-                                Text(
-                                    text = stringResource(R.string.dashboard_loading),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            com.habitvault.app.presentation.common.SkeletonLoadingCard(lines = 3)
+                            Text(
+                                text = stringResource(R.string.dashboard_loading),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            )
                         }
                     }
                 }
@@ -518,6 +517,67 @@ fun DashboardScreen(
                     }
                 }
             }
+
+            val completedHabits = uiState.todayHabits.filter { it.isCompletedOnSelectedDate }.take(2)
+            val topSpend = financeOverview?.monthSummary?.spendByCategory?.take(2).orEmpty()
+            if (completedHabits.isNotEmpty() || topSpend.isNotEmpty()) {
+                item(key = "recent_activity") {
+                    BentoCard(modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
+                        Text(
+                            text = "Recent Activity",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        completedHabits.forEach { item ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 3.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Habit • ${item.habit.name}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "Done",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = HvEmerald
+                                )
+                            }
+                        }
+                        topSpend.forEach { slice ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 3.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Money • ${slice.categoryName}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = MoneyFormatter.formatCompact(slice.netSpendMinor),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    color = HvCoral
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -569,7 +629,11 @@ private fun QuickActionPill(
 }
 
 @Composable
-private fun ModernDashboardHeader(today: LocalDate) {
+private fun ModernDashboardHeader(
+    today: LocalDate,
+    onOpenNotifications: () -> Unit,
+    onOpenProfile: () -> Unit
+) {
     val greeting = remember {
         val hour = LocalTime.now().hour
         when {
@@ -586,7 +650,7 @@ private fun ModernDashboardHeader(today: LocalDate) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = greeting,
                 style = MaterialTheme.typography.headlineMedium,
@@ -598,16 +662,21 @@ private fun ModernDashboardHeader(today: LocalDate) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-        ) {
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.IconButton(onClick = onOpenNotifications) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_notifications),
+                    contentDescription = "Notifications and pending updates",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            androidx.compose.material3.IconButton(onClick = onOpenProfile) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_nav_settings),
+                    contentDescription = "Open Profile",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }

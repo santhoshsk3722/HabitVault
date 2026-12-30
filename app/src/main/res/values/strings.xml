@@ -8,7 +8,9 @@
     <string name="nav_planner">Planner</string>
     <string name="nav_habits">Habits</string>
     <string name="nav_analytics">Analytics</string>
-    <string name="nav_settings">Settings</string>
+    <string name="nav_social">Social</string>
+    <string name="nav_settings">Profile</string>
+    <string name="nav_more">More</string>
 
     <string name="action_add_habit">Add habit</string>
     <string name="action_add_category">Add category</string>

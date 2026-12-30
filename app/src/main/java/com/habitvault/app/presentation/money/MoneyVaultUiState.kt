@@ -16,6 +16,7 @@ import com.habitvault.app.domain.model.Habit
 import java.time.YearMonth
 
 enum class MoneyVaultTab(val label: String) {
+    OVERVIEW("Overview"),
     TRANSACTIONS("Transactions"),
     PENDING("Pending"),
     INSIGHTS("Insights"),

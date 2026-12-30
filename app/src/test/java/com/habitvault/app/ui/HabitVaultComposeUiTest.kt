@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.habitvault.app.data.detection.DetectionPreferences
 import com.habitvault.app.data.settings.AppearancePreferences
@@ -460,6 +461,83 @@ class HabitVaultComposeUiTest {
                 )
             }
         }
+        composeRule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Loading your habits…"))
         composeRule.onNodeWithText("Loading your habits…").assertIsDisplayed()
+    }
+
+    @Test
+    fun v039SixDestinationsAndDesignTokensAreConsistent() {
+        assertEquals(6, com.habitvault.app.presentation.navigation.HabitVaultDestination.entries.size)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF252B54), com.habitvault.app.presentation.theme.HvModuleColors.Home)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF123C36), com.habitvault.app.presentation.theme.HvModuleColors.Habits)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF49351B), com.habitvault.app.presentation.theme.HvModuleColors.Money)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF332653), com.habitvault.app.presentation.theme.HvModuleColors.Analytics)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF123C4A), com.habitvault.app.presentation.theme.HvModuleColors.Social)
+        assertEquals(28.dp, com.habitvault.app.presentation.theme.HvRadius.BottomSheet)
+    }
+
+    @Test
+    fun habitsScreenSwitchesToCalendarTab() {
+        composeRule.setContent {
+            HabitVaultTheme {
+                HabitsScreen(
+                    uiState = HabitsUiState(isLoading = false, selectedDate = today, habits = listOf(HabitWithProgress(sampleHabit, true, 1, 1, emptyList(), 1, true))),
+                    onAddHabit = {}, onEditHabit = {}, onToggleHabit = {},
+                    onRequestDelete = {}, onConfirmDelete = {}, onDismissDelete = {},
+                    onSelectDate = {}, onPreviousDay = {}, onNextDay = {}, onJumpToToday = {},
+                    onManageCategories = {},
+                    routinesContent = { androidx.compose.material3.Text("Routines") }
+                )
+            }
+        }
+        composeRule.onNodeWithText("Calendar").performClick()
+        composeRule.onNodeWithText("December 2026").assertIsDisplayed()
+    }
+
+    @Test
+    fun moneyVaultQuickExpenseSheetValidatesAndSavesFast() {
+        var savedMinor: Long? = null
+        composeRule.setContent {
+            HabitVaultTheme {
+                MoneyVaultScreen(
+                    uiState = MoneyVaultUiState(isLoading = false, selectedMonth = ym, categories = sampleCategories),
+                    initialQuickAddType = TransactionType.EXPENSE,
+                    onSelectTab = {}, onPreviousMonth = {}, onNextMonth = {},
+                    onSearchChange = {}, onSelectTypeFilter = {},
+                    onSaveTransaction = { _, _, minor, _, _, _, _, _ -> savedMinor = minor },
+                    onDeleteTransaction = {}, onSaveBudget = { _, _, _, _ -> }, onDeleteBudget = {},
+                    onCreateRecurring = { _, _, _, _, _, _, _ -> }, onSetRecurringStatus = { _, _ -> }, onDeleteRecurring = {},
+                    onCreateGoal = { _, _, _, _ -> }, onAddContribution = { _, _, _, _ -> }, onDeleteGoal = {},
+                    onConfirmReward = {}, onDismissReward = {}, onCreateHabitRule = { _, _, _, _, _ -> },
+                    onToggleHabitRule = { _, _ -> }, onDeleteHabitRule = {}, onFeedbackShown = {}
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(500)
+        composeRule.onNodeWithText("Quick Expense").assertIsDisplayed()
+        composeRule.onNodeWithText("Save Expense").performScrollTo().performClick()
+        composeRule.onNodeWithText("Enter a valid positive amount (up to 2 decimals).").assertExists()
+        composeRule.onNodeWithText("Amount (₹) *").performScrollTo().performTextInput("250")
+        composeRule.onNodeWithText("Save Expense").performScrollTo().performClick()
+        composeRule.mainClock.advanceTimeBy(500)
+        assertEquals(25_000L, savedMinor)
+    }
+
+    @Test
+    fun socialScreenShowsOfflineNoticeAndPrivacyDefaultsWithoutFakeData() {
+        composeRule.setContent {
+            HabitVaultTheme {
+                com.habitvault.app.presentation.social.SocialScreen(backendAvailable = false)
+            }
+        }
+        composeRule.onNodeWithText("Offline-First Mode").assertIsDisplayed()
+        composeRule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Online social sync unavailable"))
+        composeRule.onNodeWithText("Online social sync unavailable").assertIsDisplayed()
+        composeRule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Chat"))
+        composeRule.onNodeWithText("Chat").performClick()
+        composeRule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Send Message"))
+        composeRule.onNodeWithText("Send Message").performClick()
+        composeRule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Cannot send: online chat service is unavailable in offline mode."))
+        composeRule.onNodeWithText("Cannot send: online chat service is unavailable in offline mode.").assertIsDisplayed()
     }
 }

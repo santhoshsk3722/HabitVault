@@ -2,29 +2,39 @@ package com.habitvault.app.presentation.theme
 
 import androidx.compose.ui.graphics.Color
 
-// HabitVault v0.34 Bento Brand Palette
+// HabitVault v0.39.0 Modern Navy Bento Brand Palette
 val HvIndigo = Color(0xFF6366F1)
 val HvPurple = Color(0xFF8B5CF6)
 val HvTeal = Color(0xFF06B6D4)
 val HvEmerald = Color(0xFF10B981)
-val HvCoral = Color(0xFFFF6B6B)
-val HvAmber = Color(0xFFFBBF24)
+val HvCoral = Color(0xFFF97373)
+val HvAmber = Color(0xFFF59E0B)
 
-// Dark Navy / Charcoal Surfaces (Signature Bento Theme)
-val BackgroundDark = Color(0xFF0D0F14)
-val SurfaceDark = Color(0xFF131722)
-val SurfaceContainerLowestDark = Color(0xFF090B0F)
-val SurfaceContainerLowDark = Color(0xFF111520)
-val SurfaceContainerDark = Color(0xFF131722)
-val SurfaceContainerHighDark = Color(0xFF1A2030)
-val SurfaceContainerHighestDark = Color(0xFF232B40)
-val SurfaceVariantDark = Color(0xFF1E2538)
-val OnBackgroundDark = Color(0xFFF1F5F9)
-val OnSurfaceDark = Color(0xFFF1F5F9)
-val OnSurfaceVariantDark = Color(0xFF94A3B8)
-val OutlineDark = Color(0xFF475569)
-val OutlineVariantDark = Color(0xFF263047)
-val GlassBorderDark = Color(0x1FFFFFFF)
+// Module-Specific Accent Surfaces
+object HvModuleColors {
+    val Home = Color(0xFF252B54)
+    val Habits = Color(0xFF123C36)
+    val Money = Color(0xFF49351B)
+    val Analytics = Color(0xFF332653)
+    val Social = Color(0xFF123C4A)
+}
+
+// Dark Navy Surfaces (Primary Modern Navy Bento Theme)
+val BackgroundDark = Color(0xFF0B1020)
+val SurfaceDark = Color(0xFF141C2F)
+val SurfaceContainerLowestDark = Color(0xFF080C18)
+val SurfaceContainerLowDark = Color(0xFF101728)
+val SurfaceContainerDark = Color(0xFF141C2F)
+val SurfaceContainerHighDark = Color(0xFF1C2740)
+val SurfaceContainerHighestDark = Color(0xFF222E46)
+val SurfaceVariantDark = Color(0xFF222E46)
+val OnBackgroundDark = Color(0xFFF8FAFC)
+val OnSurfaceDark = Color(0xFFF8FAFC)
+val OnSurfaceVariantDark = Color(0xFFA8B3C7)
+val MutedTextDark = Color(0xFF75829A)
+val OutlineDark = Color(0xFF75829A)
+val OutlineVariantDark = Color(0xFF303C55)
+val GlassBorderDark = Color(0xFF303C55)
 
 // Light Crisp Bento Surfaces
 val BackgroundLight = Color(0xFFF4F6FB)

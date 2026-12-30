@@ -13,6 +13,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -114,9 +115,9 @@ fun HabitsScreen(
     modifier: Modifier = Modifier
 ) {
     var showDatePicker by remember { mutableStateOf(false) }
-    var showRoutinesTab by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableStateOf(0) } // 0 = Today, 1 = Routines, 2 = Calendar
 
-    if (showRoutinesTab && routinesContent != null) {
+    if (activeTab == 1 && routinesContent != null) {
         Column(modifier = modifier.fillMaxSize()) {
             SingleChoiceSegmentedButtonRow(
                 modifier = Modifier
@@ -125,17 +126,32 @@ fun HabitsScreen(
             ) {
                 SegmentedButton(
                     selected = false,
-                    onClick = { showRoutinesTab = false },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                    onClick = { activeTab = 0 },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3)
                 ) { Text("Today") }
                 SegmentedButton(
                     selected = true,
-                    onClick = { showRoutinesTab = true },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                    onClick = { activeTab = 1 },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3)
                 ) { Text("Routines") }
+                SegmentedButton(
+                    selected = false,
+                    onClick = { activeTab = 2 },
+                    shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3)
+                ) { Text("Calendar") }
             }
             routinesContent()
         }
+        return
+    }
+
+    if (activeTab == 2) {
+        HabitsCalendarTabView(
+            uiState = uiState,
+            onSelectTab = { activeTab = it },
+            onSelectDate = onSelectDate,
+            modifier = modifier
+        )
         return
     }
 
@@ -201,15 +217,20 @@ fun HabitsScreen(
                 item(key = "habits_routines_toggle") {
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         SegmentedButton(
-                            selected = !showRoutinesTab,
-                            onClick = { showRoutinesTab = false },
-                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                            selected = activeTab == 0,
+                            onClick = { activeTab = 0 },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3)
                         ) { Text("Today") }
                         SegmentedButton(
-                            selected = showRoutinesTab,
-                            onClick = { showRoutinesTab = true },
-                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                            selected = activeTab == 1,
+                            onClick = { activeTab = 1 },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3)
                         ) { Text("Routines") }
+                        SegmentedButton(
+                            selected = activeTab == 2,
+                            onClick = { activeTab = 2 },
+                            shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3)
+                        ) { Text("Calendar") }
                     }
                 }
             }
@@ -774,5 +795,109 @@ private fun ArchivedHabitCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun HabitsCalendarTabView(
+    uiState: HabitsUiState,
+    onSelectTab: (Int) -> Unit,
+    onSelectDate: (LocalDate) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val month = java.time.YearMonth.from(uiState.selectedDate)
+    val daysInMonth = month.lengthOfMonth()
+    val firstDayOffset = (month.atDay(1).dayOfWeek.value - 1).coerceIn(0, 6)
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            SegmentedButton(
+                selected = false,
+                onClick = { onSelectTab(0) },
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3)
+            ) { Text("Today") }
+            SegmentedButton(
+                selected = false,
+                onClick = { onSelectTab(1) },
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3)
+            ) { Text("Routines") }
+            SegmentedButton(
+                selected = true,
+                onClick = { onSelectTab(2) },
+                shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3)
+            ) { Text("Calendar") }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = month.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.getDefault())),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                val totalCells = firstDayOffset + daysInMonth
+                val rows = (totalCells + 6) / 7
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (r in 0 until rows) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            for (c in 0 until 7) {
+                                val cellIndex = r * 7 + c
+                                val dayNum = cellIndex - firstDayOffset + 1
+                                if (dayNum in 1..daysInMonth) {
+                                    val date = month.atDay(dayNum)
+                                    val isSelected = date == uiState.selectedDate
+                                    val completedCount = uiState.habits.count { item ->
+                                        item.weeklyHistory.any {
+                                            it.date == date && it.status == com.habitvault.app.domain.model.DayCompletionStatus.COMPLETED
+                                        }
+                                    }
+                                    Surface(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(38.dp),
+                                        onClick = { onSelectDate(date) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = when {
+                                            isSelected -> MaterialTheme.colorScheme.primary
+                                            completedCount > 0 -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                        }
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = dayNum.toString(),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val completedOnSelected = uiState.habits.count { it.isCompletedOnSelectedDate }
+        Text(
+            text = "${uiState.selectedDate}: $completedOnSelected / ${uiState.habits.size} habits completed",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
