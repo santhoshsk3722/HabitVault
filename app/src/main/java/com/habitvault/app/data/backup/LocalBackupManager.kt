@@ -61,7 +61,8 @@ class LocalBackupManager(
 
         val snapshot = database.withTransaction {
             val finDao = database.financeDao()
-            // Strictly exclude temporary demo data (is_demo = 1) from ordinary user backups.
+            // Strictly exclude temporary demo data (is_demo = 1) and staging `pending_transactions`
+            // (so unconfirmed SMS/notification detections never enter user backups).
             val cats = database.habitCategoryDao().getGenuineCategories()
             val rots = database.habitRoutineDao().getGenuineRoutines()
             val habs = database.habitDao().getGenuineHabits()

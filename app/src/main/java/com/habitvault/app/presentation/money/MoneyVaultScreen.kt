@@ -59,6 +59,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.habitvault.app.R
+import com.habitvault.app.domain.detection.DetectionConfidence
+import com.habitvault.app.domain.detection.PendingConfirmationDraft
+import com.habitvault.app.domain.detection.PendingTransaction
 import com.habitvault.app.domain.finance.BudgetStatus
 import com.habitvault.app.domain.finance.DEFAULT_PAYMENT_METHODS
 import com.habitvault.app.domain.finance.FinanceCategory
@@ -97,6 +100,8 @@ fun MoneyVaultScreen(
     uiState: MoneyVaultUiState,
     initialQuickAddType: TransactionType? = null,
     onQuickAddHandled: () -> Unit = {},
+    initialOpenPending: Boolean = false,
+    onOpenPendingHandled: () -> Unit = {},
     onSelectTab: (MoneyVaultTab) -> Unit,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
@@ -117,6 +122,9 @@ fun MoneyVaultScreen(
     onCreateHabitRule: (Long, Long, HabitSavingsTriggerType, Long, Boolean) -> Unit,
     onToggleHabitRule: (Long, Boolean) -> Unit,
     onDeleteHabitRule: (Long) -> Unit,
+    onConfirmPending: (Long, PendingConfirmationDraft) -> Unit = { _, _ -> },
+    onIgnorePending: (Long) -> Unit = {},
+    onMarkPendingAlreadyRecorded: (Long) -> Unit = {},
     onFeedbackShown: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -129,6 +137,7 @@ fun MoneyVaultScreen(
     var showGoalDialog by remember { mutableStateOf(false) }
     var contribGoal by remember { mutableStateOf<Pair<SavingsGoal, SavingsContributionType>?>(null) }
     var showHabitRuleDialog by remember { mutableStateOf(false) }
+    var pendingToConfirm by remember { mutableStateOf<PendingTransaction?>(null) }
 
     LaunchedEffect(initialQuickAddType) {
         if (initialQuickAddType != null) {
@@ -136,6 +145,13 @@ fun MoneyVaultScreen(
             editingTx = null
             showTxDialog = true
             onQuickAddHandled()
+        }
+    }
+
+    LaunchedEffect(initialOpenPending) {
+        if (initialOpenPending) {
+            onSelectTab(MoneyVaultTab.PENDING)
+            onOpenPendingHandled()
         }
     }
 
@@ -151,33 +167,37 @@ fun MoneyVaultScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            val fabLabel = when (uiState.selectedTab) {
-                MoneyVaultTab.TRANSACTIONS -> "Add Entry"
-                MoneyVaultTab.BUDGETS -> "Set Budget"
-                MoneyVaultTab.RECURRING -> "New Rule"
-                MoneyVaultTab.SAVINGS -> "New Goal"
-                MoneyVaultTab.HABIT_RULES -> "Link Habit"
-            }
-            ExtendedFloatingActionButton(
-                onClick = {
-                    when (uiState.selectedTab) {
-                        MoneyVaultTab.TRANSACTIONS -> {
-                            editingTx = null
-                            defaultTxType = TransactionType.EXPENSE
-                            showTxDialog = true
+            if (uiState.selectedTab != MoneyVaultTab.PENDING) {
+                val fabLabel = when (uiState.selectedTab) {
+                    MoneyVaultTab.TRANSACTIONS -> "Add Entry"
+                    MoneyVaultTab.PENDING -> "Review"
+                    MoneyVaultTab.BUDGETS -> "Set Budget"
+                    MoneyVaultTab.RECURRING -> "New Rule"
+                    MoneyVaultTab.SAVINGS -> "New Goal"
+                    MoneyVaultTab.HABIT_RULES -> "Link Habit"
+                }
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        when (uiState.selectedTab) {
+                            MoneyVaultTab.TRANSACTIONS -> {
+                                editingTx = null
+                                defaultTxType = TransactionType.EXPENSE
+                                showTxDialog = true
+                            }
+                            MoneyVaultTab.PENDING -> Unit
+                            MoneyVaultTab.BUDGETS -> showBudgetDialog = true
+                            MoneyVaultTab.RECURRING -> showRecurringDialog = true
+                            MoneyVaultTab.SAVINGS -> showGoalDialog = true
+                            MoneyVaultTab.HABIT_RULES -> showHabitRuleDialog = true
                         }
-                        MoneyVaultTab.BUDGETS -> showBudgetDialog = true
-                        MoneyVaultTab.RECURRING -> showRecurringDialog = true
-                        MoneyVaultTab.SAVINGS -> showGoalDialog = true
-                        MoneyVaultTab.HABIT_RULES -> showHabitRuleDialog = true
-                    }
-                },
-                icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
-                text = { Text(fabLabel) },
-                containerColor = HvIndigo,
-                contentColor = Color.White,
-                shape = RoundedCornerShape(18.dp)
-            )
+                    },
+                    icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
+                    text = { Text(fabLabel) },
+                    containerColor = HvIndigo,
+                    contentColor = Color.White,
+                    shape = RoundedCornerShape(18.dp)
+                )
+            }
         }
     ) { innerPadding ->
         LazyColumn(
@@ -290,6 +310,41 @@ fun MoneyVaultScreen(
                 }
             }
 
+            if (uiState.pendingTransactions.isNotEmpty() && uiState.selectedTab != MoneyVaultTab.PENDING) {
+                item(key = "pending_detected_banner") {
+                    GradientHeroCard(
+                        colors = listOf(HvIndigo, HvPurple),
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { onSelectTab(MoneyVaultTab.PENDING) },
+                        contentPadding = 14.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${uiState.pendingTransactions.size} detected transaction(s) to review",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = "Nothing is saved automatically. Tap to confirm or ignore.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.85f)
+                                )
+                            }
+                            Text(
+                                text = "Review",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+            }
+
             if (uiState.pendingRewards.isNotEmpty()) {
                 item(key = "pending_rewards") {
                     PendingRewardsBanner(
@@ -308,10 +363,15 @@ fun MoneyVaultScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     MoneyVaultTab.entries.forEach { tab ->
+                        val chipLabel = if (tab == MoneyVaultTab.PENDING && uiState.pendingTransactions.isNotEmpty()) {
+                            "Pending (${uiState.pendingTransactions.size})"
+                        } else {
+                            tab.label
+                        }
                         FilterChip(
                             selected = uiState.selectedTab == tab,
                             onClick = { onSelectTab(tab) },
-                            label = { Text(tab.label, maxLines = 1) }
+                            label = { Text(chipLabel, maxLines = 1) }
                         )
                     }
                 }
@@ -372,6 +432,33 @@ fun MoneyVaultScreen(
                                     showTxDialog = true
                                 },
                                 onDelete = { onDeleteTransaction(tx.id) }
+                            )
+                        }
+                    }
+                }
+
+                MoneyVaultTab.PENDING -> {
+                    if (uiState.pendingTransactions.isEmpty()) {
+                        item(key = "pending_empty") {
+                            BentoCard(modifier = Modifier.fillMaxWidth()) {
+                                Text("Pending inbox is empty", style = MaterialTheme.typography.titleMedium)
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    "Detected SMS and payment app notifications appear here for your confirmation before anything is saved. Enable detection in Settings.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    } else {
+                        val catMap = uiState.categories.associateBy { it.id }
+                        items(uiState.pendingTransactions, key = { "pending_${it.id}" }) { candidate ->
+                            PendingTransactionCard(
+                                candidate = candidate,
+                                suggestedCategoryName = candidate.suggestedCategoryId?.let { catMap[it]?.name },
+                                onReview = { pendingToConfirm = candidate },
+                                onIgnore = { onIgnorePending(candidate.id) },
+                                onAlreadyRecorded = { onMarkPendingAlreadyRecorded(candidate.id) }
                             )
                         }
                     }
@@ -558,6 +645,268 @@ fun MoneyVaultScreen(
             onDismiss = { showHabitRuleDialog = false }
         )
     }
+
+    pendingToConfirm?.let { candidate ->
+        PendingConfirmationDialog(
+            candidate = candidate,
+            categories = uiState.categories,
+            onConfirmSave = { draft ->
+                onConfirmPending(candidate.id, draft)
+                pendingToConfirm = null
+            },
+            onIgnore = {
+                onIgnorePending(candidate.id)
+                pendingToConfirm = null
+            },
+            onAlreadyRecorded = {
+                onMarkPendingAlreadyRecorded(candidate.id)
+                pendingToConfirm = null
+            },
+            onReviewLater = { pendingToConfirm = null }
+        )
+    }
+}
+
+@Composable
+private fun PendingTransactionCard(
+    candidate: PendingTransaction,
+    suggestedCategoryName: String?,
+    onReview: () -> Unit,
+    onIgnore: () -> Unit,
+    onAlreadyRecorded: () -> Unit
+) {
+    val accent = when (candidate.type) {
+        TransactionType.INCOME -> HvEmerald
+        TransactionType.EXPENSE -> HvCoral
+        TransactionType.REFUND -> HvTeal
+        TransactionType.TRANSFER -> HvIndigo
+    }
+    val confColor = when (candidate.confidence) {
+        DetectionConfidence.HIGH -> HvEmerald
+        DetectionConfidence.MEDIUM -> HvAmber
+        DetectionConfidence.LOW -> HvCoral
+    }
+    BentoCard(modifier = Modifier.fillMaxWidth(), onClick = onReview, contentPadding = 14.dp) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = candidate.merchant.ifBlank { candidate.sourceApp },
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = buildList {
+                        add(candidate.type.label)
+                        suggestedCategoryName?.let { add("Suggested: $it") }
+                        add(candidate.sourceApp)
+                        add(candidate.detectionSource.label)
+                    }.joinToString(" • "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${candidate.occurredDate.format(TxDateFormatter)} • ${candidate.confidence.label}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = confColor
+                )
+            }
+            Text(
+                text = MoneyFormatter.format(candidate.amountMinor, candidate.currencyCode),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = accent
+            )
+        }
+        candidate.duplicateHint?.let { hint ->
+            Spacer(modifier = Modifier.height(6.dp))
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = HvAmber.copy(alpha = 0.16f)
+            ) {
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HvAmber,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Button(onClick = onReview, modifier = Modifier.weight(1f)) {
+                Text("Confirm", maxLines = 1)
+            }
+            TextButton(onClick = onAlreadyRecorded) {
+                Text("Recorded", maxLines = 1)
+            }
+            TextButton(onClick = onIgnore) {
+                Text("Ignore", color = HvCoral, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PendingConfirmationDialog(
+    candidate: PendingTransaction,
+    categories: List<FinanceCategory>,
+    onConfirmSave: (PendingConfirmationDraft) -> Unit,
+    onIgnore: () -> Unit,
+    onAlreadyRecorded: () -> Unit,
+    onReviewLater: () -> Unit
+) {
+    var editMode by remember { mutableStateOf(false) }
+    var type by remember { mutableStateOf(candidate.type) }
+    var amountText by remember { mutableStateOf(MoneyFormatter.toPlainInputString(candidate.amountMinor)) }
+    var merchant by remember { mutableStateOf(candidate.merchant) }
+    var method by remember { mutableStateOf(candidate.paymentMethod) }
+    var note by remember { mutableStateOf("") }
+    val matchingCats = categories.filter {
+        when (type) {
+            TransactionType.INCOME -> it.type == FinanceCategoryType.INCOME
+            TransactionType.EXPENSE, TransactionType.REFUND -> it.type == FinanceCategoryType.EXPENSE
+            TransactionType.TRANSFER -> false
+        }
+    }
+    var selectedCatId by remember(type) {
+        mutableStateOf(
+            candidate.suggestedCategoryId?.takeIf { id -> matchingCats.any { it.id == id } }
+                ?: matchingCats.firstOrNull()?.id
+        )
+    }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onReviewLater,
+        title = {
+            Column {
+                Text("Transaction detected", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = "Detected from ${candidate.sourceApp} (${candidate.detectionSource.label}) — review before saving",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (!editMode) {
+                    GradientHeroCard(colors = listOf(HvIndigo, HvPurple), modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
+                        Text("DETECTED AMOUNT", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
+                        Text(
+                            text = MoneyFormatter.format(candidate.amountMinor, candidate.currencyCode),
+                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum"),
+                            color = Color.White
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text("Merchant: ${merchant.ifBlank { candidate.sourceApp }}", style = MaterialTheme.typography.bodySmall, color = Color.White)
+                        Text(
+                            text = "Suggested: ${type.label} • ${matchingCats.firstOrNull { it.id == selectedCatId }?.name ?: "Uncategorized"}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.9f)
+                        )
+                    }
+                    candidate.duplicateHint?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = HvAmber)
+                    }
+                    Text(
+                        text = "Not saved yet. Confirm to record in your Money Vault, or edit details first.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TransactionType.entries.forEach { t ->
+                            FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.label) })
+                        }
+                    }
+                    OutlinedTextField(
+                        value = amountText,
+                        onValueChange = { amountText = it; error = null },
+                        label = { Text("Amount (${candidate.currencyCode}) *") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = merchant,
+                        onValueChange = { merchant = it },
+                        label = { Text("Merchant / Sender") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (matchingCats.isNotEmpty()) {
+                        Text("Category", style = MaterialTheme.typography.labelMedium)
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            matchingCats.forEach { c ->
+                                FilterChip(selected = selectedCatId == c.id, onClick = { selectedCatId = c.id }, label = { Text(c.name) })
+                            }
+                        }
+                    }
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        DEFAULT_PAYMENT_METHODS.forEach { pm ->
+                            FilterChip(selected = method == pm, onClick = { method = pm }, label = { Text(pm) })
+                        }
+                    }
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = { Text("Note (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { editMode = !editMode }) {
+                        Text(if (editMode) "Summary" else "Edit Details")
+                    }
+                    TextButton(onClick = onAlreadyRecorded) {
+                        Text("Already recorded")
+                    }
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val minor = MoneyFormatter.parseToMinorUnits(amountText)
+                if (minor == null) {
+                    error = "Enter a valid positive amount."
+                } else {
+                    onConfirmSave(
+                        PendingConfirmationDraft(
+                            type = type,
+                            amountMinor = minor,
+                            categoryId = selectedCatId,
+                            merchant = merchant,
+                            paymentMethod = method,
+                            occurredDate = candidate.occurredDate,
+                            note = note
+                        )
+                    )
+                }
+            }) { Text("Confirm & Save") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onIgnore) { Text("Ignore", color = HvCoral) }
+                TextButton(onClick = onReviewLater) { Text("Later") }
+            }
+        }
+    )
 }
 
 @Composable

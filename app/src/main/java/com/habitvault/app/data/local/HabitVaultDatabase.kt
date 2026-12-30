@@ -12,6 +12,7 @@ import com.habitvault.app.data.local.dao.HabitCompletionLogDao
 import com.habitvault.app.data.local.dao.HabitDao
 import com.habitvault.app.data.local.dao.HabitProgressEntryDao
 import com.habitvault.app.data.local.dao.HabitRoutineDao
+import com.habitvault.app.data.local.dao.PendingTransactionDao
 import com.habitvault.app.data.local.entity.BudgetEntity
 import com.habitvault.app.data.local.entity.FinanceCategoryEntity
 import com.habitvault.app.data.local.entity.HabitCategoryEntity
@@ -20,6 +21,7 @@ import com.habitvault.app.data.local.entity.HabitEntity
 import com.habitvault.app.data.local.entity.HabitProgressEntryEntity
 import com.habitvault.app.data.local.entity.HabitRoutineEntity
 import com.habitvault.app.data.local.entity.HabitSavingsRuleEntity
+import com.habitvault.app.data.local.entity.PendingTransactionEntity
 import com.habitvault.app.data.local.entity.RecurringRuleEntity
 import com.habitvault.app.data.local.entity.SavingsContributionEntity
 import com.habitvault.app.data.local.entity.SavingsGoalEntity
@@ -38,9 +40,10 @@ import com.habitvault.app.data.local.entity.TransactionEntity
         BudgetEntity::class,
         SavingsGoalEntity::class,
         SavingsContributionEntity::class,
-        HabitSavingsRuleEntity::class
+        HabitSavingsRuleEntity::class,
+        PendingTransactionEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class HabitVaultDatabase : RoomDatabase() {
@@ -50,6 +53,7 @@ abstract class HabitVaultDatabase : RoomDatabase() {
     abstract fun habitCompletionLogDao(): HabitCompletionLogDao
     abstract fun habitProgressEntryDao(): HabitProgressEntryDao
     abstract fun financeDao(): FinanceDao
+    abstract fun pendingTransactionDao(): PendingTransactionDao
 
     companion object {
         private const val DATABASE_NAME = "habitvault.db"
@@ -549,6 +553,42 @@ abstract class HabitVaultDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `pending_transactions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `dedup_key` TEXT NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `amount_minor` INTEGER NOT NULL,
+                        `currency_code` TEXT NOT NULL DEFAULT 'INR',
+                        `merchant` TEXT NOT NULL,
+                        `suggested_category_id` INTEGER,
+                        `payment_method` TEXT NOT NULL,
+                        `account_last4` TEXT NOT NULL,
+                        `reference_id` TEXT,
+                        `detection_source` TEXT NOT NULL,
+                        `source_app` TEXT NOT NULL,
+                        `source_package` TEXT NOT NULL,
+                        `confidence` TEXT NOT NULL,
+                        `duplicate_hint` TEXT,
+                        `occurred_date_epoch_day` INTEGER NOT NULL,
+                        `occurred_at_epoch_millis` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `created_at_epoch_millis` INTEGER NOT NULL,
+                        `is_demo` INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_pending_transactions_dedup_key` ON `pending_transactions` (`dedup_key`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_pending_transactions_status` ON `pending_transactions` (`status`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_pending_transactions_occurred_date_epoch_day` ON `pending_transactions` (`occurred_date_epoch_day`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_pending_transactions_reference_id` ON `pending_transactions` (`reference_id`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_pending_transactions_is_demo` ON `pending_transactions` (`is_demo`)")
+            }
+        }
+
         val SEED_CALLBACK: Callback = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
@@ -563,7 +603,15 @@ abstract class HabitVaultDatabase : RoomDatabase() {
                 HabitVaultDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(
+                    MIGRATION_1_2,
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_5,
+                    MIGRATION_5_6,
+                    MIGRATION_6_7,
+                    MIGRATION_7_8
+                )
                 .addCallback(SEED_CALLBACK)
                 .build()
         }

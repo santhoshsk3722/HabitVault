@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.habitvault.app.core.di.AppContainer
+import com.habitvault.app.data.detection.DetectionPermissionsHelper
 import com.habitvault.app.data.reminder.AndroidHabitReminderScheduler
 import com.habitvault.app.data.update.ApkInstallerHelper
 import com.habitvault.app.data.update.UpdateNotificationHelper
@@ -22,6 +23,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var appContainer: AppContainer
     private var lastExactAlarmAllowed: Boolean = false
     private val openSettingsRequest = mutableStateOf(false)
+    private val openMoneyPendingRequest = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -30,6 +32,7 @@ class MainActivity : ComponentActivity() {
         appContainer = (application as HabitVaultApplication).container
         lastExactAlarmAllowed = AndroidHabitReminderScheduler.canScheduleExactAlarms(this)
         openSettingsRequest.value = intent?.getBooleanExtra(UpdateNotificationHelper.EXTRA_OPEN_SETTINGS, false) == true
+        openMoneyPendingRequest.value = intent?.getBooleanExtra(DetectionPermissionsHelper.EXTRA_OPEN_MONEY_PENDING, false) == true
 
         setContent {
             val appearancePrefs by appContainer.appearancePreferencesStore.preferences.collectAsStateWithLifecycle()
@@ -37,7 +40,9 @@ class MainActivity : ComponentActivity() {
                 HabitVaultNavHost(
                     appContainer = appContainer,
                     openSettingsRequested = openSettingsRequest.value,
-                    onOpenSettingsHandled = { openSettingsRequest.value = false }
+                    onOpenSettingsHandled = { openSettingsRequest.value = false },
+                    openMoneyPendingRequested = openMoneyPendingRequest.value,
+                    onOpenMoneyPendingHandled = { openMoneyPendingRequest.value = false }
                 )
             }
         }
@@ -48,6 +53,9 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         if (intent.getBooleanExtra(UpdateNotificationHelper.EXTRA_OPEN_SETTINGS, false)) {
             openSettingsRequest.value = true
+        }
+        if (intent.getBooleanExtra(DetectionPermissionsHelper.EXTRA_OPEN_MONEY_PENDING, false)) {
+            openMoneyPendingRequest.value = true
         }
     }
 

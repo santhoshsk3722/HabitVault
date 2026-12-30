@@ -246,3 +246,17 @@ UI transitions across Dashboard, Habits, Planner, Analytics, and the Habit Edito
   - Exports/restores finance tables transactionally alongside habits, routines, and logs; strictly excludes `is_demo = 1` finance rows. Legacy v3–v6 backups without finance data still restore cleanly and re-seed default finance categories.
   - Demo Mode loads 30 days of isolated INR finance history, budgets, recurring rules, savings goals, and habit-linked rewards (cleanly removable without touching personal records).
 - **Roadmap (v0.35):** Reliable SMS & bank-app `NotificationListenerService` transaction detection (OTP filtering, cross-source deduplication, candidate approval queue, Samsung battery guide) is intentionally planned for v0.35.
+
+## Smart Transaction Detection (v0.35)
+
+- **Strict Confirmation-First Staging (Room v7 → v8, `MIGRATION_7_8`):**
+  - Adds isolated `pending_transactions` staging table with unique `dedup_key` (one-way SHA-256 hash). Raw SMS bodies and raw notification contents are **never** stored, logged, backed up, or sent to cloud AI.
+  - Nothing is saved automatically into `transactions`, budgets, or analytics until the user explicitly confirms in the **Money → Pending** inbox.
+- **Modular Local Detection Pipeline (`domain/detection/` & `data/detection/`):**
+  - `TransactionMessageParser`: filters OTPs, PINs, CVVs, passwords, 2FA/login codes, promotional offers, failed payments, collect requests, and Android 15/16 redacted placeholders (`"Sensitive notification content hidden"`). Parses multi-format INR/USD/EUR/GBP amounts into exact `Long` minor units.
+  - `TransactionClassifier`: classifies `EXPENSE`, `INCOME`, `REFUND`, and `TRANSFER` conservatively and suggests categories.
+  - `TransactionDeduplicator`: deterministic reference/UTR SHA-256 deduplication across SMS + notification sources, Mutex-guarded ingestion, and conservative `PossibleDuplicate` warnings when matching existing confirmed ledger entries without a shared reference.
+- **Opt-In Android Sources & Policy Transparency:**
+  - `SmsTransactionDetector` (`RECEIVE_SMS`, no `READ_SMS`): processes newly delivered SMS broadcasts only after explicit opt-in in **Settings → Smart Transaction Detection**. Note: `RECEIVE_SMS` is restricted on Google Play and is intended for HabitVault's direct GitHub Releases APK distribution.
+  - `NotificationTransactionDetector` (`NotificationListenerService`): listens only to user-selected payment/bank apps (PhonePe, Google Pay, Paytm, BHIM, Amazon Pay, CRED, HDFC, ICICI, SBI YONO, Axis, Kotak) after explicit Notification Access approval. Includes Samsung One UI battery guidance (**Unrestricted** / exclude from Sleeping apps).
+- **Backup & Demo Isolation:** Staging `pending_transactions` are strictly excluded from user JSON backups, and Demo Mode pending candidates carry `is_demo = 1`.

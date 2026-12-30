@@ -8,6 +8,9 @@ import com.habitvault.app.data.ai.OpenAiCompatibleCloudProvider
 import com.habitvault.app.data.ai.WeeklyReviewDismissalStore
 import com.habitvault.app.data.backup.LocalBackupManager
 import com.habitvault.app.data.demo.DemoDataManager
+import com.habitvault.app.data.detection.DetectionPreferencesStore
+import com.habitvault.app.data.detection.PendingTransactionManager
+import com.habitvault.app.data.detection.TransactionDetectionRepositoryImpl
 import com.habitvault.app.data.finance.FinanceRepositoryImpl
 import com.habitvault.app.data.settings.AppearancePreferencesStore
 import com.habitvault.app.data.local.HabitVaultDatabase
@@ -25,6 +28,7 @@ import com.habitvault.app.domain.ai.GenerateHabitSuggestionsUseCase
 import com.habitvault.app.domain.ai.GenerateProductivityAdviceUseCase
 import com.habitvault.app.domain.ai.GenerateRoutineSuggestionsUseCase
 import com.habitvault.app.domain.ai.GenerateWeeklyInsightsUseCase
+import com.habitvault.app.domain.detection.TransactionDetectionRepository
 import com.habitvault.app.domain.finance.FinanceRepository
 import com.habitvault.app.domain.reminder.HabitReminderScheduler
 import com.habitvault.app.domain.repository.HabitRepository
@@ -66,6 +70,22 @@ class AppContainer(context: Context) {
 
     val financeRepository: FinanceRepository by lazy {
         FinanceRepositoryImpl(database = database)
+    }
+
+    val detectionPreferencesStore: DetectionPreferencesStore by lazy {
+        DetectionPreferencesStore(appContext)
+    }
+
+    val transactionDetectionRepository: TransactionDetectionRepository by lazy {
+        TransactionDetectionRepositoryImpl(database = database)
+    }
+
+    val pendingTransactionManager: PendingTransactionManager by lazy {
+        PendingTransactionManager(
+            context = appContext,
+            preferencesStore = detectionPreferencesStore,
+            detectionRepository = transactionDetectionRepository
+        )
     }
 
     private fun handleHabitCompletedToday(habitId: Long) {

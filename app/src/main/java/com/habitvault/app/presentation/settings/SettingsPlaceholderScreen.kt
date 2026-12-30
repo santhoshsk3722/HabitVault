@@ -1,5 +1,6 @@
 package com.habitvault.app.presentation.settings
 
+import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -7,6 +8,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +26,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -31,6 +34,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -48,7 +52,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.habitvault.app.R
+import com.habitvault.app.data.detection.DetectionPermissionsHelper
+import com.habitvault.app.data.detection.DetectionPreferences
 import com.habitvault.app.data.update.ApkInstallerHelper
+import com.habitvault.app.domain.detection.SUPPORTED_PAYMENT_APPS
 import com.habitvault.app.domain.update.AppUpdateState
 import com.habitvault.app.domain.update.UpdateStatus
 import com.habitvault.app.domain.update.VerificationIntegrityMode
@@ -87,6 +94,9 @@ fun SettingsPlaceholderScreen(
     onLoadDemoData: () -> Unit = {},
     onResetDemoData: () -> Unit = {},
     onRemoveDemoData: () -> Unit = {},
+    detectionPreferences: DetectionPreferences? = null,
+    onUpdateDetectionPreferences: ((DetectionPreferences) -> DetectionPreferences) -> Unit = {},
+    onClearPendingDetections: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -401,18 +411,19 @@ fun SettingsPlaceholderScreen(
                         SettingsRowItem(
                             iconRes = R.drawable.ic_habit_check,
                             title = "Local-first privacy",
-                            subtitle = "Habits, routines, measurable progress, transactions, budgets, and savings goals stay on your device in Room schema v7."
-                        )
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
-                        SettingsRowItem(
-                            iconRes = R.drawable.ic_nav_money,
-                            title = "Roadmap: v0.35 Transaction Detection",
-                            subtitle = "Reliable SMS & bank-app notification detection with OTP filtering and approval queue is planned for v0.35."
+                            subtitle = "Habits, routines, measurable progress, transactions, budgets, and savings goals stay on your device in Room schema v8."
                         )
                     }
+                }
+            }
+
+            if (detectionPreferences != null) {
+                AnimatedSection(index = 5) {
+                    TransactionDetectionSettingsCard(
+                        preferences = detectionPreferences,
+                        onUpdate = onUpdateDetectionPreferences,
+                        onClearPending = onClearPendingDetections
+                    )
                 }
             }
 
@@ -740,6 +751,172 @@ private fun AppUpdateCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TransactionDetectionSettingsCard(
+    preferences: DetectionPreferences,
+    onUpdate: ((DetectionPreferences) -> DetectionPreferences) -> Unit,
+    onClearPending: () -> Unit
+) {
+    val context = LocalContext.current
+    var smsGranted by remember { mutableStateOf(DetectionPermissionsHelper.hasSmsPermission(context)) }
+    var notifAccessGranted by remember { mutableStateOf(DetectionPermissionsHelper.hasNotificationAccess(context)) }
+    var showClearDialog by remember { mutableStateOf(false) }
+
+    val smsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        smsGranted = granted
+        onUpdate { it.copy(smsDetectionEnabled = granted) }
+    }
+
+    val notifSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        val grantedNow = DetectionPermissionsHelper.hasNotificationAccess(context)
+        notifAccessGranted = grantedNow
+        if (grantedNow) {
+            onUpdate { it.copy(notificationDetectionEnabled = true) }
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SettingsSectionHeader(title = "Smart Transaction Detection")
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Local-only detection. Nothing is saved without your explicit confirmation. OTPs, PINs, passwords, and raw message text are never stored or uploaded.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("SMS detection", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = if (smsGranted) "Permission granted" else "Permission required (direct GitHub APK only)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (smsGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = preferences.smsDetectionEnabled && smsGranted,
+                        onCheckedChange = { enable ->
+                            if (!enable) {
+                                onUpdate { it.copy(smsDetectionEnabled = false) }
+                            } else if (DetectionPermissionsHelper.hasSmsPermission(context)) {
+                                smsGranted = true
+                                onUpdate { it.copy(smsDetectionEnabled = true) }
+                            } else {
+                                smsPermissionLauncher.launch(Manifest.permission.RECEIVE_SMS)
+                            }
+                        }
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Notification detection", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = if (notifAccessGranted) "Notification Access active" else "Enable in system Notification Access",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (notifAccessGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = preferences.notificationDetectionEnabled && notifAccessGranted,
+                        onCheckedChange = { enable ->
+                            if (!enable) {
+                                onUpdate { it.copy(notificationDetectionEnabled = false) }
+                            } else if (DetectionPermissionsHelper.hasNotificationAccess(context)) {
+                                notifAccessGranted = true
+                                onUpdate { it.copy(notificationDetectionEnabled = true) }
+                            } else {
+                                notifSettingsLauncher.launch(DetectionPermissionsHelper.createNotificationAccessSettingsIntent())
+                            }
+                        }
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Pause all detection", style = MaterialTheme.typography.titleSmall)
+                        Text("Temporarily stop creating pending candidates", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(
+                        checked = preferences.isPaused,
+                        onCheckedChange = { paused -> onUpdate { it.copy(isPaused = paused) } }
+                    )
+                }
+                Text("Supported payment apps", style = MaterialTheme.typography.labelMedium)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    SUPPORTED_PAYMENT_APPS.forEach { app ->
+                        val active = app.packageName in preferences.enabledNotificationPackages
+                        FilterChip(
+                            selected = active,
+                            onClick = {
+                                onUpdate { current ->
+                                    val updated = current.enabledNotificationPackages.toMutableSet()
+                                    if (active) updated.remove(app.packageName) else updated.add(app.packageName)
+                                    current.copy(enabledNotificationPackages = updated)
+                                }
+                            },
+                            label = { Text(app.displayName, maxLines = 1) }
+                        )
+                    }
+                }
+                Text(
+                    text = "Samsung One UI tip: set HabitVault battery usage to Unrestricted and exclude it from Sleeping apps for reliable listener delivery. Note: RECEIVE_SMS is restricted on Google Play and intended only for direct GitHub Releases APKs.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { notifSettingsLauncher.launch(DetectionPermissionsHelper.createNotificationAccessSettingsIntent()) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Notification Access", maxLines = 1) }
+                    OutlinedButton(
+                        onClick = { showClearDialog = true },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Clear pending", maxLines = 1) }
+                }
+            }
+        }
+    }
+
+    if (showClearDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDialog = false },
+            title = { Text("Clear pending detections?") },
+            text = { Text("Removes unconfirmed pending candidates without deleting any confirmed transactions.") },
+            confirmButton = {
+                TextButton(onClick = { showClearDialog = false; onClearPending() }) {
+                    Text("Clear", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDialog = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 

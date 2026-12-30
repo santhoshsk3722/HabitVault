@@ -15,6 +15,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -60,7 +61,8 @@ class HabitVaultMigrationTest {
                 HabitVaultDatabase.MIGRATION_3_4,
                 HabitVaultDatabase.MIGRATION_4_5,
                 HabitVaultDatabase.MIGRATION_5_6,
-                HabitVaultDatabase.MIGRATION_6_7
+                HabitVaultDatabase.MIGRATION_6_7,
+                HabitVaultDatabase.MIGRATION_7_8
             )
             .allowMainThreadQueries()
             .build()
@@ -157,7 +159,8 @@ class HabitVaultMigrationTest {
                 HabitVaultDatabase.MIGRATION_3_4,
                 HabitVaultDatabase.MIGRATION_4_5,
                 HabitVaultDatabase.MIGRATION_5_6,
-                HabitVaultDatabase.MIGRATION_6_7
+                HabitVaultDatabase.MIGRATION_6_7,
+                HabitVaultDatabase.MIGRATION_7_8
             )
             .allowMainThreadQueries()
             .build()
@@ -232,7 +235,8 @@ class HabitVaultMigrationTest {
                 HabitVaultDatabase.MIGRATION_3_4,
                 HabitVaultDatabase.MIGRATION_4_5,
                 HabitVaultDatabase.MIGRATION_5_6,
-                HabitVaultDatabase.MIGRATION_6_7
+                HabitVaultDatabase.MIGRATION_6_7,
+                HabitVaultDatabase.MIGRATION_7_8
             )
             .allowMainThreadQueries()
             .build()
@@ -334,7 +338,8 @@ class HabitVaultMigrationTest {
             .addMigrations(
                 HabitVaultDatabase.MIGRATION_4_5,
                 HabitVaultDatabase.MIGRATION_5_6,
-                HabitVaultDatabase.MIGRATION_6_7
+                HabitVaultDatabase.MIGRATION_6_7,
+                HabitVaultDatabase.MIGRATION_7_8
             )
             .allowMainThreadQueries()
             .build()
@@ -435,7 +440,8 @@ class HabitVaultMigrationTest {
         )
             .addMigrations(
                 HabitVaultDatabase.MIGRATION_5_6,
-                HabitVaultDatabase.MIGRATION_6_7
+                HabitVaultDatabase.MIGRATION_6_7,
+                HabitVaultDatabase.MIGRATION_7_8
             )
             .allowMainThreadQueries()
             .build()
@@ -509,7 +515,10 @@ class HabitVaultMigrationTest {
             HabitVaultDatabase::class.java,
             dbFile.absolutePath
         )
-            .addMigrations(HabitVaultDatabase.MIGRATION_6_7)
+            .addMigrations(
+                HabitVaultDatabase.MIGRATION_6_7,
+                HabitVaultDatabase.MIGRATION_7_8
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -523,6 +532,88 @@ class HabitVaultMigrationTest {
             val finCategories = migrated.financeDao().getAllCategories()
             assertEquals(HabitVaultDatabase.DEFAULT_FINANCE_CATEGORIES.size, finCategories.size)
             assertEquals(0, migrated.financeDao().getAllTransactions().size)
+        } finally {
+            migrated.close()
+        }
+    }
+
+    @Test
+    fun migrate7To8AddsPendingTransactionsAndPreservesAllV7FinanceAndHabitData() = runTest {
+        val createdAtMillis = 1_767_000_000_000L
+        val epochDay = LocalDate.of(2026, 12, 30).toEpochDay()
+        createDatabaseFromExportedSchema(
+            version = 7,
+            schemaFileName = "7.json",
+            seedData = { db ->
+                db.execSQL(
+                    """
+                    INSERT INTO `finance_categories` (`id`, `name`, `type`, `icon_key`, `color_key`, `sort_order`, `is_demo`)
+                    VALUES (1, 'Food & Dining', 'EXPENSE', 'flame', 'coral', 0, 0)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `transactions` (
+                        `id`, `type`, `amount_minor`, `currency_code`, `category_id`,
+                        `merchant`, `note`, `payment_method`, `account_last4`,
+                        `occurred_date_epoch_day`, `occurred_at_epoch_millis`,
+                        `recurring_rule_id`, `recurring_occurrence_day`,
+                        `created_at_epoch_millis`, `is_demo`
+                    )
+                    VALUES (
+                        101, 'EXPENSE', 35000, 'INR', 1,
+                        'Corner Cafe', 'Coffee', 'UPI', '4821',
+                        $epochDay, $createdAtMillis, NULL, NULL,
+                        $createdAtMillis, 0
+                    )
+                    """.trimIndent()
+                )
+            }
+        )
+
+        val migrated = Room.databaseBuilder(
+            context,
+            HabitVaultDatabase::class.java,
+            dbFile.absolutePath
+        )
+            .addMigrations(HabitVaultDatabase.MIGRATION_7_8)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val txs = migrated.financeDao().getAllTransactions()
+            assertEquals(1, txs.size)
+            assertEquals("Corner Cafe", txs.first().merchant)
+            assertEquals(35_000L, txs.first().amountMinor)
+
+            val id1 = migrated.pendingTransactionDao().insertIgnoreDuplicate(
+                com.habitvault.app.data.local.entity.PendingTransactionEntity(
+                    dedupKey = "hash_abc_123",
+                    type = "EXPENSE",
+                    amountMinor = 45_000L,
+                    merchant = "ABC Store",
+                    detectionSource = "NOTIFICATION",
+                    sourceApp = "PhonePe",
+                    occurredDateEpochDay = epochDay,
+                    occurredAtEpochMillis = createdAtMillis,
+                    createdAtEpochMillis = createdAtMillis
+                )
+            )
+            val dup = migrated.pendingTransactionDao().insertIgnoreDuplicate(
+                com.habitvault.app.data.local.entity.PendingTransactionEntity(
+                    dedupKey = "hash_abc_123",
+                    type = "EXPENSE",
+                    amountMinor = 45_000L,
+                    merchant = "ABC Store",
+                    detectionSource = "SMS",
+                    sourceApp = "SMS (BANK)",
+                    occurredDateEpochDay = epochDay,
+                    occurredAtEpochMillis = createdAtMillis,
+                    createdAtEpochMillis = createdAtMillis
+                )
+            )
+            assertTrue(id1 > 0L)
+            assertEquals(-1L, dup)
         } finally {
             migrated.close()
         }

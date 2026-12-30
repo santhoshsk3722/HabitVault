@@ -1,5 +1,6 @@
 package com.habitvault.app.presentation.money
 
+import com.habitvault.app.domain.detection.PendingTransaction
 import com.habitvault.app.domain.finance.FinanceCategory
 import com.habitvault.app.domain.finance.FinanceOverview
 import com.habitvault.app.domain.finance.FinanceTransaction
@@ -13,6 +14,7 @@ import java.time.YearMonth
 
 enum class MoneyVaultTab(val label: String) {
     TRANSACTIONS("Transactions"),
+    PENDING("Pending"),
     BUDGETS("Budgets"),
     RECURRING("Recurring"),
     SAVINGS("Savings"),
@@ -28,6 +30,7 @@ data class MoneyVaultUiState(
     val categories: List<FinanceCategory> = emptyList(),
     val transactions: List<FinanceTransaction> = emptyList(),
     val filteredTransactions: List<FinanceTransaction> = emptyList(),
+    val pendingTransactions: List<PendingTransaction> = emptyList(),
     val recurringRules: List<RecurringRule> = emptyList(),
     val savingsGoals: List<SavingsGoal> = emptyList(),
     val pendingRewards: List<SavingsContribution> = emptyList(),

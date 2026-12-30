@@ -9,6 +9,7 @@ import com.habitvault.app.data.local.entity.HabitEntity
 import com.habitvault.app.data.local.entity.HabitProgressEntryEntity
 import com.habitvault.app.data.local.entity.HabitRoutineEntity
 import com.habitvault.app.data.local.entity.HabitSavingsRuleEntity
+import com.habitvault.app.data.local.entity.PendingTransactionEntity
 import com.habitvault.app.data.local.entity.RecurringRuleEntity
 import com.habitvault.app.data.local.entity.SavingsContributionEntity
 import com.habitvault.app.data.local.entity.SavingsGoalEntity
@@ -139,6 +140,7 @@ class DemoDataManager(
         finDao.deleteDemoTransactions()
         finDao.deleteDemoRecurringRules()
         finDao.deleteUnusedDemoCategories()
+        database.pendingTransactionDao().deleteDemoPending()
         // FK ON DELETE CASCADE removes all demo completion logs and demo progress entries automatically.
         val deletedHabits = database.habitDao().deleteDemoHabits()
         database.habitRoutineDao().deleteDemoRoutines()
@@ -412,6 +414,54 @@ class DemoDataManager(
         if (readHabitId != null) {
             finDao.insertHabitSavingsRule(HabitSavingsRuleEntity(habitId = readHabitId, goalId = techId, triggerType = "DAILY_COMPLETION", amountMinor = 10_000L, requiresConfirmation = false, isEnabled = true, isDemo = true))
         }
+
+        // Demo Pending Transaction candidates (strictly isolated with is_demo = 1, zero raw SMS text stored).
+        database.pendingTransactionDao().insertIgnoreDuplicate(
+            PendingTransactionEntity(
+                dedupKey = "demo_pending_phonepe_abc_450",
+                type = "EXPENSE",
+                amountMinor = 45_000L,
+                currencyCode = "INR",
+                merchant = "ABC Store",
+                suggestedCategoryId = shopCat,
+                paymentMethod = "UPI",
+                accountLast4 = "4821",
+                referenceId = "DEMO450REF1",
+                detectionSource = "NOTIFICATION",
+                sourceApp = "PhonePe",
+                sourcePackage = "com.phonepe.app",
+                confidence = "HIGH",
+                duplicateHint = null,
+                occurredDateEpochDay = today.toEpochDay(),
+                occurredAtEpochMillis = now,
+                status = "PENDING",
+                createdAtEpochMillis = now,
+                isDemo = true
+            )
+        )
+        database.pendingTransactionDao().insertIgnoreDuplicate(
+            PendingTransactionEntity(
+                dedupKey = "demo_pending_sms_bakery_540",
+                type = "EXPENSE",
+                amountMinor = 54_000L,
+                currencyCode = "INR",
+                merchant = "Corner Bakery",
+                suggestedCategoryId = foodCat,
+                paymentMethod = "UPI",
+                accountLast4 = "4821",
+                referenceId = "DEMO540REF2",
+                detectionSource = "SMS",
+                sourceApp = "SMS (HDFCBK)",
+                sourcePackage = "VM-HDFCBK",
+                confidence = "MEDIUM",
+                duplicateHint = "Possible duplicate of Corner Bakery on $today.",
+                occurredDateEpochDay = today.toEpochDay(),
+                occurredAtEpochMillis = now - 3_600_000L,
+                status = "PENDING",
+                createdAtEpochMillis = now - 3_600_000L,
+                isDemo = true
+            )
+        )
     }
 
     private suspend fun ensureCategories(): Map<String, Long> {

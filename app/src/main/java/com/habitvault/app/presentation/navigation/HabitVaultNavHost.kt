@@ -83,6 +83,8 @@ fun HabitVaultNavHost(
     appContainer: AppContainer,
     openSettingsRequested: Boolean = false,
     onOpenSettingsHandled: () -> Unit = {},
+    openMoneyPendingRequested: Boolean = false,
+    onOpenMoneyPendingHandled: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val navController = rememberNavController()
@@ -99,6 +101,17 @@ fun HabitVaultNavHost(
                 restoreState = true
             }
             onOpenSettingsHandled()
+        }
+    }
+    LaunchedEffect(openMoneyPendingRequested) {
+        if (openMoneyPendingRequested) {
+            navController.navigate(HabitVaultDestination.MONEY.route) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
         }
     }
     val currentDestination = backStackEntry?.destination
@@ -276,7 +289,8 @@ fun HabitVaultNavHost(
                     factory = MoneyVaultViewModel.Factory(
                         financeRepository = appContainer.financeRepository,
                         habitRepository = appContainer.habitRepository,
-                        currentDateProvider = appContainer.currentDateProvider
+                        currentDateProvider = appContainer.currentDateProvider,
+                        detectionRepository = appContainer.transactionDetectionRepository
                     )
                 )
                 val moneyState by moneyVm.uiState.collectAsStateWithLifecycle()
@@ -284,6 +298,8 @@ fun HabitVaultNavHost(
                     uiState = moneyState,
                     initialQuickAddType = pendingQuickAddType,
                     onQuickAddHandled = { pendingQuickAddType = null },
+                    initialOpenPending = openMoneyPendingRequested,
+                    onOpenPendingHandled = onOpenMoneyPendingHandled,
                     onSelectTab = moneyVm::selectTab,
                     onPreviousMonth = moneyVm::previousMonth,
                     onNextMonth = moneyVm::nextMonth,
@@ -304,6 +320,9 @@ fun HabitVaultNavHost(
                     onCreateHabitRule = moneyVm::createHabitSavingsRule,
                     onToggleHabitRule = moneyVm::toggleHabitSavingsRule,
                     onDeleteHabitRule = moneyVm::deleteHabitSavingsRule,
+                    onConfirmPending = moneyVm::confirmPendingTransaction,
+                    onIgnorePending = moneyVm::ignorePendingTransaction,
+                    onMarkPendingAlreadyRecorded = moneyVm::markPendingAlreadyRecorded,
                     onFeedbackShown = moneyVm::consumeFeedback
                 )
             }
@@ -437,6 +456,7 @@ fun HabitVaultNavHost(
                     )
                 )
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+                val detectionPrefs by appContainer.detectionPreferencesStore.preferences.collectAsStateWithLifecycle()
                 SettingsPlaceholderScreen(
                     uiState = uiState,
                     suggestedBackupFileName = viewModel.suggestedBackupFileName(),
@@ -457,7 +477,14 @@ fun HabitVaultNavHost(
                     onOpenAppearanceSettings = { navController.navigate(APPEARANCE_SETTINGS_ROUTE) },
                     onLoadDemoData = viewModel::loadDemoData,
                     onResetDemoData = viewModel::resetDemoData,
-                    onRemoveDemoData = viewModel::removeDemoData
+                    onRemoveDemoData = viewModel::removeDemoData,
+                    detectionPreferences = detectionPrefs,
+                    onUpdateDetectionPreferences = appContainer.detectionPreferencesStore::update,
+                    onClearPendingDetections = {
+                        coroutineScope.launch(Dispatchers.IO) {
+                            appContainer.transactionDetectionRepository.clearAllPending()
+                        }
+                    }
                 )
             }
 

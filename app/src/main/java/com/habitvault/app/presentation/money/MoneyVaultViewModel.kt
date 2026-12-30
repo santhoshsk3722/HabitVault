@@ -3,6 +3,9 @@ package com.habitvault.app.presentation.money
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.habitvault.app.domain.detection.PendingConfirmationDraft
+import com.habitvault.app.domain.detection.PendingTransaction
+import com.habitvault.app.domain.detection.TransactionDetectionRepository
 import com.habitvault.app.domain.finance.BudgetDraft
 import com.habitvault.app.domain.finance.ContributionStatus
 import com.habitvault.app.domain.finance.FinanceAnalyticsCalculator
@@ -32,7 +35,8 @@ import java.time.YearMonth
 class MoneyVaultViewModel(
     private val financeRepository: FinanceRepository,
     private val habitRepository: HabitRepository,
-    private val currentDateProvider: CurrentDateProvider
+    private val currentDateProvider: CurrentDateProvider,
+    private val detectionRepository: TransactionDetectionRepository? = null
 ) : ViewModel() {
 
     private val selectedMonthFlow = MutableStateFlow(YearMonth.from(currentDateProvider.currentDate.value))
@@ -87,12 +91,18 @@ class MoneyVaultViewModel(
         )
     }
 
+    private val pendingFlow = detectionRepository?.observePendingTransactions()
+        ?: kotlinx.coroutines.flow.flowOf(emptyList())
+
     val uiState: StateFlow<MoneyVaultUiState> = combine(
         streamsFlow,
+        pendingFlow,
         selectedMonthFlow,
-        selectedTabFlow,
-        combine(searchQueryFlow, typeFilterFlow, feedbackFlow) { q, t, f -> Triple(q, t, f) }
-    ) { data, month, tab, (query, typeFilter, feedback) ->
+        combine(selectedTabFlow, searchQueryFlow, combine(typeFilterFlow, feedbackFlow) { t, f -> t to f }) { tab, q, tf ->
+            Triple(tab, q, tf)
+        }
+    ) { data, pendingList, month, (tab, query, typeFeedback) ->
+        val (typeFilter, feedback) = typeFeedback
         val catNames = data.categories.associate { it.id to it.name }
         val q = query.trim().lowercase()
         val monthTx = data.transactions.filter { YearMonth.from(it.occurredDate) == month }
@@ -124,6 +134,7 @@ class MoneyVaultViewModel(
             categories = data.categories,
             transactions = monthTx,
             filteredTransactions = filtered,
+            pendingTransactions = pendingList,
             recurringRules = data.recurringRules,
             savingsGoals = data.goals,
             pendingRewards = pendingRewards,
@@ -355,15 +366,47 @@ class MoneyVaultViewModel(
         }
     }
 
+    fun confirmPendingTransaction(pendingId: Long, draft: PendingConfirmationDraft) {
+        val repo = detectionRepository ?: return
+        viewModelScope.launch {
+            runCatching { repo.confirmAndSave(pendingId, draft) }
+                .onSuccess { txId ->
+                    feedbackFlow.value = if (txId != null) {
+                        "Transaction confirmed and saved."
+                    } else {
+                        "Candidate was already handled."
+                    }
+                }
+                .onFailure { feedbackFlow.value = it.message ?: "Unable to confirm transaction." }
+        }
+    }
+
+    fun ignorePendingTransaction(pendingId: Long) {
+        val repo = detectionRepository ?: return
+        viewModelScope.launch {
+            runCatching { repo.ignorePending(pendingId) }
+                .onSuccess { feedbackFlow.value = "Candidate ignored." }
+        }
+    }
+
+    fun markPendingAlreadyRecorded(pendingId: Long) {
+        val repo = detectionRepository ?: return
+        viewModelScope.launch {
+            runCatching { repo.markAlreadyRecorded(pendingId) }
+                .onSuccess { feedbackFlow.value = "Marked as already recorded." }
+        }
+    }
+
     class Factory(
         private val financeRepository: FinanceRepository,
         private val habitRepository: HabitRepository,
-        private val currentDateProvider: CurrentDateProvider
+        private val currentDateProvider: CurrentDateProvider,
+        private val detectionRepository: TransactionDetectionRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(MoneyVaultViewModel::class.java)) {
-                return MoneyVaultViewModel(financeRepository, habitRepository, currentDateProvider) as T
+                return MoneyVaultViewModel(financeRepository, habitRepository, currentDateProvider, detectionRepository) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }
