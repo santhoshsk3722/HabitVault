@@ -556,6 +556,11 @@ fun MoneyVaultScreen(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (recOv.overdueItems.isNotEmpty()) HvAmber else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                Text(
+                                    text = "Active rules auto-post idempotently when due (zero duplicates; edits affect future occurrences only).",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }

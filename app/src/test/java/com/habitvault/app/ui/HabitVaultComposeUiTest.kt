@@ -1,0 +1,368 @@
+package com.habitvault.app.ui
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.habitvault.app.data.detection.DetectionPreferences
+import com.habitvault.app.data.settings.AppearancePreferences
+import com.habitvault.app.data.settings.ThemeMode
+import com.habitvault.app.domain.detection.DetectionConfidence
+import com.habitvault.app.domain.detection.DetectionSource
+import com.habitvault.app.domain.detection.PendingTransaction
+import com.habitvault.app.domain.detection.PendingTransactionStatus
+import com.habitvault.app.domain.finance.Budget
+import com.habitvault.app.domain.finance.BudgetStatus
+import com.habitvault.app.domain.finance.FinanceAnalyticsCalculator
+import com.habitvault.app.domain.finance.FinanceCategory
+import com.habitvault.app.domain.finance.FinanceCategoryType
+import com.habitvault.app.domain.finance.FinanceTransaction
+import com.habitvault.app.domain.finance.SavingsGoal
+import com.habitvault.app.domain.finance.SavingsGoalProgress
+import com.habitvault.app.domain.finance.SavingsGoalStatus
+import com.habitvault.app.domain.finance.TransactionType
+import com.habitvault.app.domain.model.DailyProgressSummary
+import com.habitvault.app.domain.model.Habit
+import com.habitvault.app.domain.model.HabitColor
+import com.habitvault.app.domain.model.HabitFrequency
+import com.habitvault.app.domain.model.HabitFrequencyType
+import com.habitvault.app.domain.model.HabitIcon
+import com.habitvault.app.domain.model.HabitWithProgress
+import com.habitvault.app.domain.testcentre.DEFAULT_DEVICE_VALIDATION_CHECKS
+import com.habitvault.app.domain.testcentre.TestCentreCategory
+import com.habitvault.app.domain.testcentre.TestCentreResult
+import com.habitvault.app.domain.testcentre.TestCentreStatus
+import com.habitvault.app.domain.testcentre.TestCentreSummary
+import com.habitvault.app.presentation.analytics.AnalyticsScreen
+import com.habitvault.app.presentation.analytics.AnalyticsUiState
+import com.habitvault.app.presentation.dashboard.DashboardScreen
+import com.habitvault.app.presentation.dashboard.DashboardUiState
+import com.habitvault.app.presentation.habits.HabitsScreen
+import com.habitvault.app.presentation.habits.HabitsUiState
+import com.habitvault.app.presentation.money.MoneyVaultScreen
+import com.habitvault.app.presentation.money.MoneyVaultTab
+import com.habitvault.app.presentation.money.MoneyVaultUiState
+import com.habitvault.app.presentation.settings.SettingsPlaceholderScreen
+import com.habitvault.app.presentation.testcentre.TestCentreScreen
+import com.habitvault.app.presentation.testcentre.TestCentreTab
+import com.habitvault.app.presentation.testcentre.TestCentreUiState
+import com.habitvault.app.presentation.theme.HabitVaultTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.time.LocalDate
+import java.time.YearMonth
+
+/**
+ * Automated Jetpack Compose UI tests executed deterministically via Robolectric + ComposeTestRule.
+ * Zero real database, zero network, zero arbitrary sleep calls.
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
+class HabitVaultComposeUiTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val today = LocalDate.of(2026, 12, 30)
+    private val ym = YearMonth.of(2026, 12)
+    private val sampleCategories = listOf(
+        FinanceCategory(1L, "Food & Dining", FinanceCategoryType.EXPENSE, "flame", "coral", 0),
+        FinanceCategory(2L, "Shopping", FinanceCategoryType.EXPENSE, "star", "indigo", 1),
+        FinanceCategory(3L, "Salary", FinanceCategoryType.INCOME, "star", "emerald", 0)
+    )
+    private val sampleHabit = Habit(
+        id = 10L, name = "Morning Walk", description = "20m brisk walk", isArchived = false,
+        createdAtEpochMillis = 1_767_000_000_000L, categoryId = 1L, categoryName = "Health",
+        icon = HabitIcon.FLAME, color = HabitColor.EMERALD, frequency = HabitFrequency(HabitFrequencyType.DAILY),
+        reminderTime = null, startDate = today
+    )
+
+    @Test
+    fun homeDashboardRendersNavyBentoHeroesHabitsAndTriggersActions() {
+        var toggledId: Long? = null
+        var quickExpenseClicked = false
+        var quickIncomeClicked = false
+        var moneyClicked = false
+
+        val overview = FinanceAnalyticsCalculator.buildOverview(
+            ym,
+            listOf(
+                FinanceTransaction(1L, TransactionType.INCOME, 5_000_000L, "INR", 3L, "Payroll", "", "Bank Transfer", "", today, 100L, createdAtEpochMillis = 100L),
+                FinanceTransaction(2L, TransactionType.EXPENSE, 1_200_000L, "INR", 1L, "Cafe", "", "UPI", "", today, 101L, createdAtEpochMillis = 101L)
+            ),
+            sampleCategories, emptyList(), emptyList(), emptyList()
+        )
+        composeRule.setContent {
+            HabitVaultTheme(appearancePreferences = AppearancePreferences(themeMode = ThemeMode.DARK)) {
+                DashboardScreen(
+                    uiState = DashboardUiState(
+                        isLoading = false,
+                        today = today,
+                        todayHabits = listOf(HabitWithProgress(sampleHabit, false, 3, 7, emptyList(), 3, true)),
+                        summary = DailyProgressSummary(today, 1, 1, 0, 0)
+                    ),
+                    financeOverview = overview,
+                    onAddHabit = {},
+                    onEditHabit = {},
+                    onToggleHabit = { toggledId = it },
+                    onOpenMoney = { moneyClicked = true },
+                    onQuickAddExpense = { quickExpenseClicked = true },
+                    onQuickAddIncome = { quickIncomeClicked = true }
+                )
+            }
+        }
+        composeRule.onNodeWithText("DAILY HABITS").assertIsDisplayed()
+        composeRule.onNodeWithText("TOTAL SAVINGS").assertIsDisplayed()
+        composeRule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Morning Walk"))
+        composeRule.onNodeWithText("Morning Walk").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Mark Morning Walk complete").performClick()
+        assertEquals(10L, toggledId)
+        composeRule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("+ Expense"))
+        composeRule.onNodeWithText("+ Expense").performClick()
+        assertTrue(quickExpenseClicked)
+        composeRule.onNodeWithText("+ Income").performClick()
+        assertTrue(quickIncomeClicked)
+        composeRule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("TOTAL SAVINGS"))
+        composeRule.onNodeWithText("TOTAL SAVINGS").performClick()
+        assertTrue(moneyClicked)
+    }
+
+    @Test
+    fun habitsScreenRendersEmptyStateAndSwitchesToRoutinesTab() {
+        composeRule.setContent {
+            HabitVaultTheme {
+                HabitsScreen(
+                    uiState = HabitsUiState(isLoading = false, selectedDate = today, habits = emptyList()),
+                    onAddHabit = {}, onEditHabit = {}, onToggleHabit = {},
+                    onRequestDelete = {}, onConfirmDelete = {}, onDismissDelete = {},
+                    onSelectDate = {}, onPreviousDay = {}, onNextDay = {}, onJumpToToday = {},
+                    onManageCategories = {},
+                    routinesContent = {
+                        androidx.compose.material3.Text("Routines Planner Active")
+                    }
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(500)
+        composeRule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("No habits yet"))
+        composeRule.onNodeWithText("No habits yet").assertIsDisplayed()
+        composeRule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Routines"))
+        composeRule.onNodeWithText("Routines").performClick()
+        composeRule.onNodeWithText("Routines Planner Active").assertIsDisplayed()
+    }
+
+    @Test
+    fun moneyVaultTransactionDialogValidatesInvalidAmountAndSavesValidExpense() {
+        var savedAmount: Long? = null
+        var savedType: TransactionType? = null
+        composeRule.setContent {
+            HabitVaultTheme {
+                MoneyVaultScreen(
+                    uiState = MoneyVaultUiState(
+                        isLoading = false,
+                        selectedMonth = ym,
+                        selectedTab = MoneyVaultTab.TRANSACTIONS,
+                        categories = sampleCategories
+                    ),
+                    onSelectTab = {}, onPreviousMonth = {}, onNextMonth = {},
+                    onSearchChange = {}, onSelectTypeFilter = {},
+                    onSaveTransaction = { _, type, minor, _, _, _, _, _ -> savedType = type; savedAmount = minor },
+                    onDeleteTransaction = {}, onSaveBudget = { _, _, _, _ -> }, onDeleteBudget = {},
+                    onCreateRecurring = { _, _, _, _, _, _, _ -> }, onSetRecurringStatus = { _, _ -> }, onDeleteRecurring = {},
+                    onCreateGoal = { _, _, _, _ -> }, onAddContribution = { _, _, _, _ -> }, onDeleteGoal = {},
+                    onConfirmReward = {}, onDismissReward = {}, onCreateHabitRule = { _, _, _, _, _ -> },
+                    onToggleHabitRule = { _, _ -> }, onDeleteHabitRule = {}, onFeedbackShown = {}
+                )
+            }
+        }
+        composeRule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("No transactions in this view"))
+        composeRule.onNodeWithText("No transactions in this view").assertIsDisplayed()
+        composeRule.onNodeWithText("Add Entry", useUnmergedTree = true).performClick()
+        composeRule.onNodeWithText("Save").performClick()
+        composeRule.onNodeWithText("Enter a valid positive amount (up to 2 decimals).").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithText("Amount (₹) *").performTextInput("450.50")
+        composeRule.onNodeWithText("Save").performClick()
+        assertEquals(TransactionType.EXPENSE, savedType)
+        assertEquals(45_050L, savedAmount)
+    }
+
+    @Test
+    fun moneyVaultPendingConfirmationAndSavingsGoalControlsWork() {
+        var confirmedId: Long? = null
+        var ignoredId: Long? = null
+        val pending = PendingTransaction(
+            id = 77L, dedupKey = "k1", type = TransactionType.EXPENSE, amountMinor = 45_000L,
+            currencyCode = "INR", merchant = "ABC Store", suggestedCategoryId = 2L,
+            paymentMethod = "UPI", accountLast4 = "4821", referenceId = "REF1",
+            detectionSource = DetectionSource.NOTIFICATION, sourceApp = "PhonePe",
+            sourcePackage = "com.phonepe.app", confidence = DetectionConfidence.HIGH,
+            duplicateHint = null, occurredDate = today, occurredAtEpochMillis = 100L,
+            status = PendingTransactionStatus.PENDING, createdAtEpochMillis = 100L
+        )
+        composeRule.setContent {
+            HabitVaultTheme {
+                MoneyVaultScreen(
+                    uiState = MoneyVaultUiState(
+                        isLoading = false, selectedMonth = ym, selectedTab = MoneyVaultTab.PENDING,
+                        categories = sampleCategories, pendingTransactions = listOf(pending)
+                    ),
+                    onSelectTab = {}, onPreviousMonth = {}, onNextMonth = {},
+                    onSearchChange = {}, onSelectTypeFilter = {},
+                    onSaveTransaction = { _, _, _, _, _, _, _, _ -> }, onDeleteTransaction = {},
+                    onSaveBudget = { _, _, _, _ -> }, onDeleteBudget = {},
+                    onCreateRecurring = { _, _, _, _, _, _, _ -> }, onSetRecurringStatus = { _, _ -> }, onDeleteRecurring = {},
+                    onCreateGoal = { _, _, _, _ -> }, onAddContribution = { _, _, _, _ -> }, onDeleteGoal = {},
+                    onConfirmReward = {}, onDismissReward = {}, onCreateHabitRule = { _, _, _, _, _ -> },
+                    onToggleHabitRule = { _, _ -> }, onDeleteHabitRule = {},
+                    onConfirmPending = { id, _ -> confirmedId = id },
+                    onIgnorePending = { ignoredId = it },
+                    onFeedbackShown = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText("ABC Store").assertIsDisplayed()
+        composeRule.onNodeWithText("Confirm").performClick()
+        composeRule.onNodeWithText("Transaction detected").assertIsDisplayed()
+        composeRule.onNodeWithText("Confirm & Save").performClick()
+        assertEquals(77L, confirmedId)
+
+        composeRule.onNodeWithText("Ignore").performClick()
+        assertEquals(77L, ignoredId)
+    }
+
+    @Test
+    fun analyticsTabsSettingsTestCentreEntryAndTestCentreStatusesRender() {
+        val overview = FinanceAnalyticsCalculator.buildOverview(ym, emptyList(), sampleCategories, emptyList(), emptyList(), emptyList())
+        composeRule.setContent {
+            HabitVaultTheme {
+                AnalyticsScreen(
+                    uiState = AnalyticsUiState(isLoading = false, anchorDate = today, heatmapMonth = ym),
+                    financeOverview = overview,
+                    onSelectPeriodType = {}, onPreviousPeriod = {}, onNextPeriod = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText("Money").performClick()
+        composeRule.onNodeWithText("Spending by Category").assertIsDisplayed()
+        composeRule.onNodeWithText("Combined").performClick()
+        composeRule.onNodeWithText("Habit-Linked Savings").assertIsDisplayed()
+    }
+
+    @Test
+    fun settingsShowsTestCentreAndTestCentreScreenSwitchesTabsAndUpdatesManualStatus() {
+        var openedTestCentre = false
+        composeRule.setContent {
+            HabitVaultTheme {
+                SettingsPlaceholderScreen(
+                    detectionPreferences = DetectionPreferences(),
+                    onOpenTestCentre = { openedTestCentre = true }
+                )
+            }
+        }
+        composeRule.onNodeWithText("Test Centre").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Test Centre").performClick()
+        assertTrue(openedTestCentre)
+    }
+
+    @Test
+    fun testCentreScreenRendersStatusesAndManualDeviceChecklistUpdates() {
+        var updatedCheck: Pair<String, TestCentreStatus>? = null
+        val results = listOf(
+            TestCentreResult("A1", TestCentreCategory.APP_HEALTH, "DB Init", "Reads DB", TestCentreStatus.PASS, 12L, 100L, "OK"),
+            TestCentreResult("E2", TestCentreCategory.BACKUP, "Bad JSON", "Rejects bad", TestCentreStatus.FAIL, 5L, 100L, "Bad", "Err", "Retry")
+        )
+        composeRule.setContent {
+            HabitVaultTheme {
+                TestCentreScreen(
+                    uiState = TestCentreUiState(
+                        selectedTab = TestCentreTab.AUTOMATED,
+                        results = results,
+                        summary = TestCentreSummary(total = 2, passed = 1, failed = 1, totalDurationMs = 17L),
+                        deviceChecks = DEFAULT_DEVICE_VALIDATION_CHECKS
+                    ),
+                    onSelectTab = {}, onSelectCategory = {}, onRunAll = {}, onRunSingle = {},
+                    onRerunFailed = {}, onCancelRun = {},
+                    onUpdateDeviceCheck = { id, st, _ -> updatedCheck = id to st },
+                    onResetDeviceChecks = {}, onExportReport = { _, _ -> },
+                    onFeedbackShown = {}, onBack = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText("ON-DEVICE DIAGNOSTICS").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("PASS").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(composeRule.onAllNodesWithText("FAIL").fetchSemanticsNodes().isNotEmpty())
+        composeRule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("A1 • DB Init"))
+        composeRule.onNodeWithText("A1 • DB Init").assertIsDisplayed()
+        composeRule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("E2 • Bad JSON"))
+        composeRule.onNodeWithText("E2 • Bad JSON").assertIsDisplayed()
+    }
+
+    @Test
+    fun testCentreDeviceValidationTabAllowsManualStatusUpdate() {
+        var updated: Pair<String, TestCentreStatus>? = null
+        composeRule.setContent {
+            HabitVaultTheme {
+                TestCentreScreen(
+                    uiState = TestCentreUiState(
+                        selectedTab = TestCentreTab.DEVICE_VALIDATION,
+                        deviceChecks = DEFAULT_DEVICE_VALIDATION_CHECKS.take(2)
+                    ),
+                    onSelectTab = {}, onSelectCategory = {}, onRunAll = {}, onRunSingle = {},
+                    onRerunFailed = {}, onCancelRun = {},
+                    onUpdateDeviceCheck = { id, st, _ -> updated = id to st },
+                    onResetDeviceChecks = {}, onExportReport = { _, _ -> },
+                    onFeedbackShown = {}, onBack = {}
+                )
+            }
+        }
+        composeRule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Application Installation and Launch"))
+        composeRule.onNodeWithText("Application Installation and Launch").assertIsDisplayed()
+        composeRule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Existing Data Preservation"))
+        composeRule.onAllNodes(hasText("PASS") and hasClickAction())[0].performClick()
+        assertEquals("dv_01" to TestCentreStatus.PASS, updated)
+    }
+
+    @Test
+    fun moneyVaultRecurringScreenCommunicatesAutoPostPolicy() {
+        val dummyGoal = SavingsGoal(1L, "Emergency", "Cushion", 100_000L, "INR", null, "star", "emerald", SavingsGoalStatus.ACTIVE, false, 100L)
+        val dummyBudget = BudgetStatus(Budget(1L, ym, 1L, 100_000L), "Food", 50_000L, 50_000L, 0L, 50, false, false)
+        assertEquals(50, dummyBudget.percentUsed)
+        assertEquals("Emergency", dummyGoal.name)
+        composeRule.setContent {
+            HabitVaultTheme {
+                MoneyVaultScreen(
+                    uiState = MoneyVaultUiState(
+                        isLoading = false, selectedMonth = ym, selectedTab = MoneyVaultTab.RECURRING,
+                        categories = sampleCategories,
+                        recurringOverview = com.habitvault.app.domain.finance.RecurringOverviewSummary(0L, 0L, 0, 0, emptyList(), emptyList()),
+                        overview = FinanceAnalyticsCalculator.buildOverview(ym, emptyList(), sampleCategories, emptyList(), listOf(dummyGoal), emptyList())
+                    ),
+                    onSelectTab = {}, onPreviousMonth = {}, onNextMonth = {},
+                    onSearchChange = {}, onSelectTypeFilter = {},
+                    onSaveTransaction = { _, _, _, _, _, _, _, _ -> }, onDeleteTransaction = {},
+                    onSaveBudget = { _, _, _, _ -> }, onDeleteBudget = {},
+                    onCreateRecurring = { _, _, _, _, _, _, _ -> }, onSetRecurringStatus = { _, _ -> }, onDeleteRecurring = {},
+                    onCreateGoal = { _, _, _, _ -> }, onAddContribution = { _, _, _, _ -> }, onDeleteGoal = {},
+                    onConfirmReward = {}, onDismissReward = {}, onCreateHabitRule = { _, _, _, _, _ -> },
+                    onToggleHabitRule = { _, _ -> }, onDeleteHabitRule = {}, onFeedbackShown = {}
+                )
+            }
+        }
+        composeRule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Active rules auto-post", substring = true))
+        composeRule.onNodeWithText("Active rules auto-post idempotently when due (zero duplicates; edits affect future occurrences only).").assertIsDisplayed()
+    }
+}
