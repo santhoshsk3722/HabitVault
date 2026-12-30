@@ -1,0 +1,13 @@
+name: Runner Availability Check
+
+on:
+  workflow_dispatch:
+
+jobs:
+  runner-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check runner
+        run: |
+          echo "GitHub runner is working"
+          uname -a
