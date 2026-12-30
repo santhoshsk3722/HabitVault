@@ -331,8 +331,8 @@ object BackupJsonCodec {
             }
 
             val dbSchemaVersion = root.optInt("dbSchemaVersion", BackupPayload.CURRENT_DB_SCHEMA_VERSION)
-            if (dbSchemaVersion <= 0) {
-                return BackupParseResult.Failure("Invalid dbSchemaVersion: $dbSchemaVersion.")
+            if (dbSchemaVersion <= 0 || dbSchemaVersion > BackupPayload.CURRENT_DB_SCHEMA_VERSION) {
+                return BackupParseResult.Failure("Unsupported dbSchemaVersion: $dbSchemaVersion.")
             }
 
             val exportedAt = root.optLong("exportedAtEpochMillis", 0L)

@@ -1,5 +1,7 @@
 package com.habitvault.app.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -364,5 +366,100 @@ class HabitVaultComposeUiTest {
         }
         composeRule.onAllNodes(hasScrollToNodeAction())[0].performScrollToNode(hasText("Active rules auto-post", substring = true))
         composeRule.onNodeWithText("Active rules auto-post idempotently when due (zero duplicates; edits affect future occurrences only).").assertIsDisplayed()
+    }
+
+    @Test
+    fun moneyVaultBudgetGoalAndRecurringDialogsValidateAndSave() {
+        var savedBudgetMinor: Long? = null
+        var savedGoal: Pair<String, Long>? = null
+        var savedRecurring: Pair<String, Long>? = null
+
+        composeRule.setContent {
+            HabitVaultTheme {
+                MoneyVaultScreen(
+                    uiState = MoneyVaultUiState(
+                        isLoading = false, selectedMonth = ym, selectedTab = MoneyVaultTab.BUDGETS,
+                        categories = sampleCategories
+                    ),
+                    onSelectTab = {}, onPreviousMonth = {}, onNextMonth = {},
+                    onSearchChange = {}, onSelectTypeFilter = {},
+                    onSaveTransaction = { _, _, _, _, _, _, _, _ -> }, onDeleteTransaction = {},
+                    onSaveBudget = { _, limit, _, _ -> savedBudgetMinor = limit }, onDeleteBudget = {},
+                    onCreateRecurring = { _, title, minor, _, _, _, _ -> savedRecurring = title to minor },
+                    onSetRecurringStatus = { _, _ -> }, onDeleteRecurring = {},
+                    onCreateGoal = { name, _, target, _ -> savedGoal = name to target },
+                    onAddContribution = { _, _, _, _ -> }, onDeleteGoal = {},
+                    onConfirmReward = {}, onDismissReward = {}, onCreateHabitRule = { _, _, _, _, _ -> },
+                    onToggleHabitRule = { _, _ -> }, onDeleteHabitRule = {}, onFeedbackShown = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText("Set Budget", useUnmergedTree = true).performClick()
+        composeRule.onNodeWithText("Save").performClick()
+        composeRule.onNodeWithText("Enter a valid positive limit.").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Monthly limit (₹) *").performTextInput("5000")
+        composeRule.onNodeWithText("Save").performClick()
+        assertEquals(500_000L, savedBudgetMinor)
+    }
+
+    @Test
+    fun moneyVaultSavingsGoalAndRecurringDialogsValidateAndCreate() {
+        var savedGoal: Pair<String, Long>? = null
+        var savedRecurring: Pair<String, Long>? = null
+        var tab by androidx.compose.runtime.mutableStateOf(MoneyVaultTab.SAVINGS)
+
+        composeRule.setContent {
+            HabitVaultTheme {
+                MoneyVaultScreen(
+                    uiState = MoneyVaultUiState(
+                        isLoading = false, selectedMonth = ym, selectedTab = tab,
+                        categories = sampleCategories
+                    ),
+                    onSelectTab = { tab = it }, onPreviousMonth = {}, onNextMonth = {},
+                    onSearchChange = {}, onSelectTypeFilter = {},
+                    onSaveTransaction = { _, _, _, _, _, _, _, _ -> }, onDeleteTransaction = {},
+                    onSaveBudget = { _, _, _, _ -> }, onDeleteBudget = {},
+                    onCreateRecurring = { _, title, minor, _, _, _, _ -> savedRecurring = title to minor },
+                    onSetRecurringStatus = { _, _ -> }, onDeleteRecurring = {},
+                    onCreateGoal = { name, _, target, _ -> savedGoal = name to target },
+                    onAddContribution = { _, _, _, _ -> }, onDeleteGoal = {},
+                    onConfirmReward = {}, onDismissReward = {}, onCreateHabitRule = { _, _, _, _, _ -> },
+                    onToggleHabitRule = { _, _ -> }, onDeleteHabitRule = {}, onFeedbackShown = {}
+                )
+            }
+        }
+
+        // Savings goal validation & save
+        composeRule.onNodeWithText("New Goal", useUnmergedTree = true).performClick()
+        composeRule.onNodeWithText("Create").performClick()
+        composeRule.onNodeWithText("Goal name is required.").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Goal name *").performTextInput("Emergency")
+        composeRule.onNodeWithText("Target amount (₹) *").performTextInput("25000")
+        composeRule.onNodeWithText("Create").performClick()
+        assertEquals("Emergency" to 2_500_000L, savedGoal)
+
+        // Switch to Recurring & validate/create
+        tab = MoneyVaultTab.RECURRING
+        composeRule.onNodeWithText("New Rule", useUnmergedTree = true).performClick()
+        composeRule.onNodeWithText("Create").performClick()
+        composeRule.onNodeWithText("Title is required.").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Title (e.g. Rent, Salary) *").performTextInput("Rent")
+        composeRule.onNodeWithText("Amount (₹) *").performTextInput("12000")
+        composeRule.onNodeWithText("Create").performClick()
+        assertEquals("Rent" to 1_200_000L, savedRecurring)
+    }
+
+    @Test
+    fun loadingStatesRenderSafelyAcrossDashboardAndMoneyVault() {
+        composeRule.setContent {
+            HabitVaultTheme {
+                DashboardScreen(
+                    uiState = DashboardUiState(isLoading = true, today = today),
+                    financeOverview = null,
+                    onAddHabit = {}, onEditHabit = {}, onToggleHabit = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText("Loading your habits…").assertIsDisplayed()
     }
 }

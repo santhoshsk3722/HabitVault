@@ -1613,8 +1613,8 @@ private fun RecurringEditorDialog(
                         FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.label) })
                     }
                 }
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title (e.g. Rent, Salary) *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = amountText, onValueChange = { amountText = it }, label = { Text("Amount (₹) *") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = title, onValueChange = { title = it; error = null }, label = { Text("Title (e.g. Rent, Salary) *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = amountText, onValueChange = { amountText = it; error = null }, label = { Text("Amount (₹) *") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     RecurringFrequency.entries.forEach { f ->
                         FilterChip(selected = frequency == f, onClick = { frequency = f }, label = { Text(f.label) })
@@ -1659,10 +1659,10 @@ private fun GoalEditorDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (editing == null) "New savings goal" else "Edit savings goal") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Goal name *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(value = name, onValueChange = { name = it; error = null }, label = { Text("Goal name *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Description (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = targetText, onValueChange = { targetText = it }, label = { Text("Target amount (₹) *") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = targetText, onValueChange = { targetText = it; error = null }, label = { Text("Target amount (₹) *") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
@@ -1696,8 +1696,8 @@ private fun ContributionDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (isWithdraw) "Withdraw from ${goal.name}" else "Add to ${goal.name}") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = amountText, onValueChange = { amountText = it }, label = { Text("Amount (₹) *") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(value = amountText, onValueChange = { amountText = it; error = null }, label = { Text("Amount (₹) *") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }

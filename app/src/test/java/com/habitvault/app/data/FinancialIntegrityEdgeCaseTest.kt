@@ -4,18 +4,24 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.habitvault.app.data.backup.BackupJsonCodec
 import com.habitvault.app.data.finance.FinanceRepositoryImpl
 import com.habitvault.app.data.local.HabitVaultDatabase
+import com.habitvault.app.domain.backup.BackupParseResult
 import com.habitvault.app.domain.finance.FinanceCategoryType
 import com.habitvault.app.domain.finance.MoneyFormatter
 import com.habitvault.app.domain.finance.RecurringFrequency
 import com.habitvault.app.domain.finance.RecurringRuleDraft
 import com.habitvault.app.domain.finance.RecurringStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -86,5 +92,54 @@ class FinancialIntegrityEdgeCaseTest {
         financeRepo.updateRecurringRuleStatus(id, RecurringStatus.PAUSED)
         assertEquals(0, financeRepo.processDueRecurringRules(LocalDate.of(2027, 6, 30)))
         assertEquals(3, financeRepo.observeTransactions().first().size)
+    }
+
+    @Test
+    fun recurringLeapYearYearlyRuleAndConcurrentSweepsPreventDuplicates() = runTest {
+        val cats = financeRepo.observeCategories().first()
+        val rent = cats.first { it.name == "Bills & Rent" }.id
+        val leapStart = LocalDate.of(2024, 2, 29)
+
+        financeRepo.createRecurringRule(
+            RecurringRuleDraft(FinanceCategoryType.EXPENSE, "Leap Domain", 50_000L, "INR", rent, "UPI", RecurringFrequency.YEARLY, 1, leapStart)
+        )
+
+        // Concurrent sweeps on 2028-03-01 should generate 2024-02-29, 2025-02-28, 2026-02-28, 2027-02-28, 2028-02-29 (5 total, zero duplicates).
+        val results = coroutineScope {
+            (1..4).map {
+                async(Dispatchers.IO) {
+                    financeRepo.processDueRecurringRules(LocalDate.of(2028, 3, 1))
+                }
+            }.map { it.await() }
+        }
+        assertEquals(5, results.sum())
+        val dates = financeRepo.observeTransactions().first().map { it.occurredDate }.sorted()
+        assertEquals(
+            listOf(
+                LocalDate.of(2024, 2, 29),
+                LocalDate.of(2025, 2, 28),
+                LocalDate.of(2026, 2, 28),
+                LocalDate.of(2027, 2, 28),
+                LocalDate.of(2028, 2, 29)
+            ),
+            dates
+        )
+    }
+
+    @Test
+    fun backupCodecRejectsUnsupportedFutureDbSchemaVersion() {
+        val futureJson = """
+            {
+              "format": "${com.habitvault.app.domain.backup.BackupPayload.FORMAT_ID}",
+              "backupVersion": 1,
+              "dbSchemaVersion": 99,
+              "categories": [{"id": 1, "name": "Health", "sortOrder": 0}],
+              "habits": [],
+              "completions": []
+            }
+        """.trimIndent()
+        val parsed = BackupJsonCodec.decodeAndValidate(futureJson)
+        assertTrue(parsed is BackupParseResult.Failure)
+        assertTrue((parsed as BackupParseResult.Failure).errorMessage.contains("Unsupported dbSchemaVersion"))
     }
 }
