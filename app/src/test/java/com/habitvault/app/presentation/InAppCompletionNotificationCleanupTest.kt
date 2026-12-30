@@ -158,12 +158,16 @@ class InAppCompletionNotificationCleanupTest {
         )
         try {
             viewModel.toggleHabitCompletion(habitA.id)
-            awaitUntil { repository.isHabitCompletedOnDate(habitA.id, today) && cancelledIds.contains(habitA.id) }
+            val shadowNotifications = shadowOf(notificationManager)
+            awaitUntil {
+                repository.isHabitCompletedOnDate(habitA.id, today) &&
+                    cancelledIds.contains(habitA.id) &&
+                    shadowNotifications.getNotification(HabitNotificationHelper.notificationIdFor(habitA.id)) == null
+            }
 
             assertEquals(listOf(habitA.id), cancelledIds)
 
             // Target notification is gone; unrelated habit notification remains visible.
-            val shadowNotifications = shadowOf(notificationManager)
             assertNull(shadowNotifications.getNotification(HabitNotificationHelper.notificationIdFor(habitA.id)))
             assertNotNull(shadowNotifications.getNotification(HabitNotificationHelper.notificationIdFor(habitB.id)))
 

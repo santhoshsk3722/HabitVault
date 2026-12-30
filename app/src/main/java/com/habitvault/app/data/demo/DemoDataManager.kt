@@ -2,11 +2,18 @@ package com.habitvault.app.data.demo
 
 import androidx.room.withTransaction
 import com.habitvault.app.data.local.HabitVaultDatabase
+import com.habitvault.app.data.local.entity.BudgetEntity
 import com.habitvault.app.data.local.entity.HabitCategoryEntity
 import com.habitvault.app.data.local.entity.HabitCompletionLogEntity
 import com.habitvault.app.data.local.entity.HabitEntity
 import com.habitvault.app.data.local.entity.HabitProgressEntryEntity
 import com.habitvault.app.data.local.entity.HabitRoutineEntity
+import com.habitvault.app.data.local.entity.HabitSavingsRuleEntity
+import com.habitvault.app.data.local.entity.RecurringRuleEntity
+import com.habitvault.app.data.local.entity.SavingsContributionEntity
+import com.habitvault.app.data.local.entity.SavingsGoalEntity
+import com.habitvault.app.data.local.entity.TransactionEntity
+import java.time.YearMonth
 import com.habitvault.app.domain.model.HabitFrequencyType
 import com.habitvault.app.domain.model.HabitTrackingType
 import com.habitvault.app.domain.time.CurrentDateProvider
@@ -23,7 +30,9 @@ data class DemoDataStatus(
     val demoHabitCount: Int = 0,
     val demoRoutineCount: Int = 0,
     val demoCompletionLogCount: Int = 0,
-    val demoProgressEntryCount: Int = 0
+    val demoProgressEntryCount: Int = 0,
+    val demoTransactionCount: Int = 0,
+    val demoSavingsGoalCount: Int = 0
 )
 
 data class DemoOperationResult(
@@ -108,16 +117,28 @@ class DemoDataManager(
         val routines = database.habitRoutineDao().countDemoRoutines()
         val logs = database.habitCompletionLogDao().countDemoLogs()
         val entries = database.habitProgressEntryDao().countDemoEntries()
+        val transactions = database.financeDao().countDemoTransactions()
+        val savingsGoals = database.financeDao().countDemoSavingsGoals()
         return DemoDataStatus(
-            isLoaded = habits > 0 || routines > 0,
+            isLoaded = habits > 0 || routines > 0 || transactions > 0,
             demoHabitCount = habits,
             demoRoutineCount = routines,
             demoCompletionLogCount = logs,
-            demoProgressEntryCount = entries
+            demoProgressEntryCount = entries,
+            demoTransactionCount = transactions,
+            demoSavingsGoalCount = savingsGoals
         )
     }
 
     private suspend fun removeDemoRecordsInTransaction(): Int = database.withTransaction {
+        val finDao = database.financeDao()
+        finDao.deleteDemoHabitSavingsRules()
+        finDao.deleteDemoSavingsContributions()
+        finDao.deleteDemoSavingsGoals()
+        finDao.deleteDemoBudgets()
+        finDao.deleteDemoTransactions()
+        finDao.deleteDemoRecurringRules()
+        finDao.deleteUnusedDemoCategories()
         // FK ON DELETE CASCADE removes all demo completion logs and demo progress entries automatically.
         val deletedHabits = database.habitDao().deleteDemoHabits()
         database.habitRoutineDao().deleteDemoRoutines()
@@ -137,6 +158,7 @@ class DemoDataManager(
             val specs = buildDemoHabitSpecs()
             val logsToInsert = mutableListOf<HabitCompletionLogEntity>()
             val entriesToInsert = mutableListOf<HabitProgressEntryEntity>()
+            val insertedHabitIds = mutableMapOf<String, Long>()
 
             specs.forEachIndexed { index, spec ->
                 val habitId = database.habitDao().insert(
@@ -162,6 +184,7 @@ class DemoDataManager(
                         isDemo = true
                     )
                 )
+                insertedHabitIds[spec.name] = habitId
 
                 // Generate deterministic 30-day history strictly <= today (zero future dates).
                 for (dayOffset in 0 until HISTORY_DAYS) {
@@ -270,9 +293,125 @@ class DemoDataManager(
             if (entriesToInsert.isNotEmpty()) {
                 database.habitProgressEntryDao().insertAllStrict(entriesToInsert)
             }
+
+            insertDemoFinanceDataset(today, zoneId, insertedHabitIds)
         }
 
         return readStatus()
+    }
+
+    private suspend fun insertDemoFinanceDataset(
+        today: LocalDate,
+        zoneId: ZoneId,
+        insertedHabitIds: Map<String, Long>
+    ) {
+        val finDao = database.financeDao()
+        finDao.insertCategoriesIgnore(HabitVaultDatabase.DEFAULT_FINANCE_CATEGORIES)
+        val cats = finDao.getAllCategories().associateBy { "${it.type}:${it.name}" }
+        fun catId(type: String, name: String): Long? = cats["$type:$name"]?.id
+
+        val now = today.atTime(10, 0).atZone(zoneId).toInstant().toEpochMilli()
+        fun dayMillis(d: LocalDate): Long = d.atTime(12, 30).atZone(zoneId).toInstant().toEpochMilli()
+
+        val tx = mutableListOf<TransactionEntity>()
+        val start = today.minusDays(29)
+        val salaryCat = catId("INCOME", "Salary")
+        val freelanceCat = catId("INCOME", "Freelance")
+        val foodCat = catId("EXPENSE", "Food & Dining")
+        val grocCat = catId("EXPENSE", "Groceries")
+        val transCat = catId("EXPENSE", "Transport")
+        val rentCat = catId("EXPENSE", "Bills & Rent")
+        val shopCat = catId("EXPENSE", "Shopping")
+        val subCat = catId("EXPENSE", "Subscriptions")
+        val healthCat = catId("EXPENSE", "Health")
+
+        // Income across the 30-day window (plus 2 prior months for bar-chart richness)
+        listOf(0L, 1L, 2L).forEach { monthsAgo ->
+            val mDate = today.minusMonths(monthsAgo).withDayOfMonth(1)
+            val expMult = when (monthsAgo) {
+                0L -> 1.0
+                1L -> 0.92
+                else -> 1.08
+            }
+            if (monthsAgo > 0L) {
+                tx.add(TransactionEntity(type = "INCOME", amountMinor = 65_00_000L, categoryId = salaryCat, merchant = "Monthly Salary", note = "Demo payroll", paymentMethod = "Bank Transfer", occurredDateEpochDay = mDate.toEpochDay(), occurredAtEpochMillis = dayMillis(mDate), createdAtEpochMillis = now, isDemo = true))
+                tx.add(TransactionEntity(type = "EXPENSE", amountMinor = (36_00_000L * expMult).toLong(), categoryId = rentCat, merchant = "Monthly Living", note = "Demo historical summary", paymentMethod = "UPI", occurredDateEpochDay = mDate.plusDays(6).toEpochDay(), occurredAtEpochMillis = dayMillis(mDate.plusDays(6)), createdAtEpochMillis = now, isDemo = true))
+            }
+        }
+        tx.add(TransactionEntity(type = "INCOME", amountMinor = 65_00_000L, categoryId = salaryCat, merchant = "Acme Corp Payroll", note = "Monthly salary", paymentMethod = "Bank Transfer", occurredDateEpochDay = start.plusDays(1).toEpochDay(), occurredAtEpochMillis = dayMillis(start.plusDays(1)), createdAtEpochMillis = now, isDemo = true))
+        tx.add(TransactionEntity(type = "INCOME", amountMinor = 18_50_000L, categoryId = freelanceCat, merchant = "UI Consulting", note = "Design sprint", paymentMethod = "Bank Transfer", occurredDateEpochDay = start.plusDays(14).toEpochDay(), occurredAtEpochMillis = dayMillis(start.plusDays(14)), createdAtEpochMillis = now, isDemo = true))
+
+        // Core expenses
+        tx.add(TransactionEntity(type = "EXPENSE", amountMinor = 16_50_000L, categoryId = rentCat, merchant = "Greenview Residency", note = "Apartment rent", paymentMethod = "Bank Transfer", occurredDateEpochDay = start.plusDays(2).toEpochDay(), occurredAtEpochMillis = dayMillis(start.plusDays(2)), createdAtEpochMillis = now, isDemo = true))
+        tx.add(TransactionEntity(type = "EXPENSE", amountMinor = 1_49_900L, categoryId = subCat, merchant = "Streaming & Cloud", note = "Monthly bundle", paymentMethod = "Card", occurredDateEpochDay = start.plusDays(4).toEpochDay(), occurredAtEpochMillis = dayMillis(start.plusDays(4)), createdAtEpochMillis = now, isDemo = true))
+        tx.add(TransactionEntity(type = "EXPENSE", amountMinor = 3_20_000L, categoryId = grocCat, merchant = "FreshMart", note = "Weekly groceries", paymentMethod = "UPI", occurredDateEpochDay = start.plusDays(5).toEpochDay(), occurredAtEpochMillis = dayMillis(start.plusDays(5)), createdAtEpochMillis = now, isDemo = true))
+        tx.add(TransactionEntity(type = "EXPENSE", amountMinor = 98_500L, categoryId = foodCat, merchant = "Filter Coffee Co.", note = "Lunch & coffee", paymentMethod = "UPI", occurredDateEpochDay = start.plusDays(7).toEpochDay(), occurredAtEpochMillis = dayMillis(start.plusDays(7)), createdAtEpochMillis = now, isDemo = true))
+        tx.add(TransactionEntity(type = "EXPENSE", amountMinor = 1_85_000L, categoryId = transCat, merchant = "Metro & Fuel", note = "Commute pass", paymentMethod = "UPI", occurredDateEpochDay = start.plusDays(9).toEpochDay(), occurredAtEpochMillis = dayMillis(start.plusDays(9)), createdAtEpochMillis = now, isDemo = true))
+        tx.add(TransactionEntity(type = "EXPENSE", amountMinor = 4_10_000L, categoryId = shopCat, merchant = "Running Shoes", note = "Fitness gear", paymentMethod = "Card", occurredDateEpochDay = start.plusDays(12).toEpochDay(), occurredAtEpochMillis = dayMillis(start.plusDays(12)), createdAtEpochMillis = now, isDemo = true))
+        tx.add(TransactionEntity(type = "EXPENSE", amountMinor = 2_85_000L, categoryId = grocCat, merchant = "Organic Basket", note = "Produce & dairy", paymentMethod = "UPI", occurredDateEpochDay = start.plusDays(16).toEpochDay(), occurredAtEpochMillis = dayMillis(start.plusDays(16)), createdAtEpochMillis = now, isDemo = true))
+        tx.add(TransactionEntity(type = "EXPENSE", amountMinor = 1_45_000L, categoryId = foodCat, merchant = "South Spice Kitchen", note = "Weekend dinner", paymentMethod = "UPI", occurredDateEpochDay = start.plusDays(19).toEpochDay(), occurredAtEpochMillis = dayMillis(start.plusDays(19)), createdAtEpochMillis = now, isDemo = true))
+        tx.add(TransactionEntity(type = "EXPENSE", amountMinor = 1_10_000L, categoryId = healthCat, merchant = "Pharmacy", note = "Vitamins", paymentMethod = "UPI", occurredDateEpochDay = start.plusDays(22).toEpochDay(), occurredAtEpochMillis = dayMillis(start.plusDays(22)), createdAtEpochMillis = now, isDemo = true))
+        tx.add(TransactionEntity(type = "EXPENSE", amountMinor = 1_90_000L, categoryId = grocCat, merchant = "FreshMart", note = "Midweek restock", paymentMethod = "UPI", occurredDateEpochDay = today.minusDays(2).toEpochDay(), occurredAtEpochMillis = dayMillis(today.minusDays(2)), createdAtEpochMillis = now, isDemo = true))
+        tx.add(TransactionEntity(type = "EXPENSE", amountMinor = 54_000L, categoryId = foodCat, merchant = "Corner Bakery", note = "Evening snack", paymentMethod = "UPI", occurredDateEpochDay = today.toEpochDay(), occurredAtEpochMillis = dayMillis(today), createdAtEpochMillis = now, isDemo = true))
+
+        // Refund (nets against Shopping) & Transfer (excluded from spend/income)
+        tx.add(TransactionEntity(type = "REFUND", amountMinor = 65_000L, categoryId = shopCat, merchant = "Size Exchange Refund", note = "Returned socks", paymentMethod = "Card", occurredDateEpochDay = start.plusDays(15).toEpochDay(), occurredAtEpochMillis = dayMillis(start.plusDays(15)), createdAtEpochMillis = now, isDemo = true))
+        tx.add(TransactionEntity(type = "TRANSFER", amountMinor = 10_00_000L, categoryId = null, merchant = "Self Transfer to Savings", note = "Excluded from cashflow", paymentMethod = "Bank Transfer", occurredDateEpochDay = start.plusDays(10).toEpochDay(), occurredAtEpochMillis = dayMillis(start.plusDays(10)), createdAtEpochMillis = now, isDemo = true))
+
+        finDao.insertTransactionsStrict(tx)
+
+        // Budgets for current month
+        val ym = YearMonth.from(today).toString()
+        finDao.insertBudget(BudgetEntity(yearMonth = ym, categoryId = null, limitMinor = 42_00_000L, alertThresholdPercent = 80, isDemo = true))
+        foodCat?.let { finDao.insertBudget(BudgetEntity(yearMonth = ym, categoryId = it, limitMinor = 4_50_000L, alertThresholdPercent = 80, isDemo = true)) }
+        grocCat?.let { finDao.insertBudget(BudgetEntity(yearMonth = ym, categoryId = it, limitMinor = 9_00_000L, alertThresholdPercent = 80, isDemo = true)) }
+        shopCat?.let { finDao.insertBudget(BudgetEntity(yearMonth = ym, categoryId = it, limitMinor = 3_00_000L, alertThresholdPercent = 80, isDemo = true)) }
+
+        // Demo recurring rules
+        rentCat?.let {
+            finDao.insertRecurringRule(
+                RecurringRuleEntity(
+                    type = "EXPENSE", title = "House Rent", amountMinor = 16_50_000L,
+                    categoryId = it, paymentMethod = "Bank Transfer", frequency = "MONTHLY",
+                    startDateEpochDay = today.withDayOfMonth(1).toEpochDay(),
+                    nextOccurrenceEpochDay = today.plusMonths(1).withDayOfMonth(1).toEpochDay(),
+                    status = "ACTIVE", createdAtEpochMillis = now, isDemo = true
+                )
+            )
+        }
+        subCat?.let {
+            finDao.insertRecurringRule(
+                RecurringRuleEntity(
+                    type = "EXPENSE", title = "Streaming & Cloud", amountMinor = 1_49_900L,
+                    categoryId = it, paymentMethod = "Card", frequency = "MONTHLY",
+                    startDateEpochDay = today.withDayOfMonth(5).toEpochDay(),
+                    nextOccurrenceEpochDay = today.plusMonths(1).withDayOfMonth(5).toEpochDay(),
+                    status = "ACTIVE", createdAtEpochMillis = now, isDemo = true
+                )
+            )
+        }
+
+        // Demo Savings Goals & Contributions
+        val emergencyId = finDao.insertSavingsGoal(
+            SavingsGoalEntity(name = "Emergency Fund", targetMinor = 1_50_00_000L, targetDateEpochDay = today.plusMonths(8).toEpochDay(), iconKey = "heart", colorKey = "emerald", createdAtEpochMillis = now, isDemo = true)
+        )
+        val techId = finDao.insertSavingsGoal(
+            SavingsGoalEntity(name = "Tech Upgrade", targetMinor = 60_00_000L, targetDateEpochDay = today.plusMonths(5).toEpochDay(), iconKey = "bolt", colorKey = "indigo", createdAtEpochMillis = now, isDemo = true)
+        )
+        finDao.insertSavingsContribution(SavingsContributionEntity(goalId = emergencyId, type = "CONTRIBUTION", amountMinor = 55_00_000L, dateEpochDay = start.plusDays(2).toEpochDay(), note = "Initial balance", status = "CONFIRMED", createdAtEpochMillis = now, isDemo = true))
+        finDao.insertSavingsContribution(SavingsContributionEntity(goalId = techId, type = "CONTRIBUTION", amountMinor = 18_00_000L, dateEpochDay = start.plusDays(6).toEpochDay(), note = "Monthly transfer", status = "CONFIRMED", createdAtEpochMillis = now, isDemo = true))
+
+        // Demo Habit-Linked Savings Rules + sample confirmed & pending rewards
+        val walkHabitId = insertedHabitIds["Morning Walk"]
+        val readHabitId = insertedHabitIds["Reading"]
+        if (walkHabitId != null) {
+            val r1 = finDao.insertHabitSavingsRule(HabitSavingsRuleEntity(habitId = walkHabitId, goalId = emergencyId, triggerType = "DAILY_COMPLETION", amountMinor = 5_000L, requiresConfirmation = true, isEnabled = true, isDemo = true))
+            finDao.insertSavingsContribution(SavingsContributionEntity(goalId = emergencyId, type = "HABIT_REWARD", amountMinor = 5_000L, dateEpochDay = today.minusDays(1).toEpochDay(), note = "Reward: Morning Walk", sourceHabitId = walkHabitId, sourceRuleId = r1, status = "CONFIRMED", createdAtEpochMillis = now, isDemo = true))
+            finDao.insertSavingsContribution(SavingsContributionEntity(goalId = emergencyId, type = "HABIT_REWARD", amountMinor = 5_000L, dateEpochDay = today.toEpochDay(), note = "Reward: Morning Walk", sourceHabitId = walkHabitId, sourceRuleId = r1, status = "PENDING", createdAtEpochMillis = now, isDemo = true))
+        }
+        if (readHabitId != null) {
+            finDao.insertHabitSavingsRule(HabitSavingsRuleEntity(habitId = readHabitId, goalId = techId, triggerType = "DAILY_COMPLETION", amountMinor = 10_000L, requiresConfirmation = false, isEnabled = true, isDemo = true))
+        }
     }
 
     private suspend fun ensureCategories(): Map<String, Long> {

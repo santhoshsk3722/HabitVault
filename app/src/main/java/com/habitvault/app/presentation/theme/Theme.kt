@@ -10,6 +10,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.habitvault.app.data.settings.AppearancePreferences
 import com.habitvault.app.data.settings.ThemeMode
@@ -19,18 +20,22 @@ import com.habitvault.app.presentation.common.MotionConfig
 import com.habitvault.app.presentation.common.rememberSystemReducedMotion
 
 private val LightColorScheme = lightColorScheme(
-    primary = TealPrimaryLight,
-    onPrimary = TealOnPrimaryLight,
-    primaryContainer = TealPrimaryContainerLight,
-    onPrimaryContainer = TealOnPrimaryContainerLight,
-    secondary = SlateSecondaryLight,
-    onSecondary = SlateOnSecondaryLight,
-    secondaryContainer = SlateSecondaryContainerLight,
-    onSecondaryContainer = SlateOnSecondaryContainerLight,
-    tertiary = AmberTertiaryLight,
-    onTertiary = AmberOnTertiaryLight,
-    tertiaryContainer = AmberTertiaryContainerLight,
-    onTertiaryContainer = AmberOnTertiaryContainerLight,
+    primary = HvIndigo,
+    onPrimary = Color.White,
+    primaryContainer = IndigoContainerLight,
+    onPrimaryContainer = IndigoOnContainerLight,
+    secondary = HvTeal,
+    onSecondary = Color.White,
+    secondaryContainer = TealContainerLight,
+    onSecondaryContainer = TealOnContainerLight,
+    tertiary = HvAmber,
+    onTertiary = Color(0xFF451A03),
+    tertiaryContainer = AmberContainerLight,
+    onTertiaryContainer = AmberOnContainerLight,
+    error = DangerLight,
+    onError = Color.White,
+    errorContainer = ErrorContainerLight,
+    onErrorContainer = OnErrorContainerLight,
     background = BackgroundLight,
     onBackground = OnBackgroundLight,
     surface = SurfaceLight,
@@ -47,18 +52,22 @@ private val LightColorScheme = lightColorScheme(
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = TealPrimaryDark,
-    onPrimary = TealOnPrimaryDark,
-    primaryContainer = TealPrimaryContainerDark,
-    onPrimaryContainer = TealOnPrimaryContainerDark,
-    secondary = SlateSecondaryDark,
-    onSecondary = SlateOnSecondaryDark,
-    secondaryContainer = SlateSecondaryContainerDark,
-    onSecondaryContainer = SlateOnSecondaryContainerDark,
-    tertiary = AmberTertiaryDark,
-    onTertiary = AmberOnTertiaryDark,
-    tertiaryContainer = AmberTertiaryContainerDark,
-    onTertiaryContainer = AmberOnTertiaryContainerDark,
+    primary = HvIndigo,
+    onPrimary = Color.White,
+    primaryContainer = IndigoContainerDark,
+    onPrimaryContainer = IndigoOnContainerDark,
+    secondary = HvTeal,
+    onSecondary = Color(0xFF042F2E),
+    secondaryContainer = TealContainerDark,
+    onSecondaryContainer = TealOnContainerDark,
+    tertiary = HvAmber,
+    onTertiary = Color(0xFF451A03),
+    tertiaryContainer = AmberContainerDark,
+    onTertiaryContainer = AmberOnContainerDark,
+    error = HvCoral,
+    onError = Color(0xFF3F0610),
+    errorContainer = ErrorContainerDark,
+    onErrorContainer = OnErrorContainerDark,
     background = BackgroundDark,
     onBackground = OnBackgroundDark,
     surface = SurfaceDark,

@@ -59,7 +59,8 @@ class HabitVaultMigrationTest {
                 HabitVaultDatabase.MIGRATION_2_3,
                 HabitVaultDatabase.MIGRATION_3_4,
                 HabitVaultDatabase.MIGRATION_4_5,
-                HabitVaultDatabase.MIGRATION_5_6
+                HabitVaultDatabase.MIGRATION_5_6,
+                HabitVaultDatabase.MIGRATION_6_7
             )
             .allowMainThreadQueries()
             .build()
@@ -155,7 +156,8 @@ class HabitVaultMigrationTest {
                 HabitVaultDatabase.MIGRATION_2_3,
                 HabitVaultDatabase.MIGRATION_3_4,
                 HabitVaultDatabase.MIGRATION_4_5,
-                HabitVaultDatabase.MIGRATION_5_6
+                HabitVaultDatabase.MIGRATION_5_6,
+                HabitVaultDatabase.MIGRATION_6_7
             )
             .allowMainThreadQueries()
             .build()
@@ -229,7 +231,8 @@ class HabitVaultMigrationTest {
             .addMigrations(
                 HabitVaultDatabase.MIGRATION_3_4,
                 HabitVaultDatabase.MIGRATION_4_5,
-                HabitVaultDatabase.MIGRATION_5_6
+                HabitVaultDatabase.MIGRATION_5_6,
+                HabitVaultDatabase.MIGRATION_6_7
             )
             .allowMainThreadQueries()
             .build()
@@ -330,7 +333,8 @@ class HabitVaultMigrationTest {
         )
             .addMigrations(
                 HabitVaultDatabase.MIGRATION_4_5,
-                HabitVaultDatabase.MIGRATION_5_6
+                HabitVaultDatabase.MIGRATION_5_6,
+                HabitVaultDatabase.MIGRATION_6_7
             )
             .allowMainThreadQueries()
             .build()
@@ -429,7 +433,10 @@ class HabitVaultMigrationTest {
             HabitVaultDatabase::class.java,
             dbFile.absolutePath
         )
-            .addMigrations(HabitVaultDatabase.MIGRATION_5_6)
+            .addMigrations(
+                HabitVaultDatabase.MIGRATION_5_6,
+                HabitVaultDatabase.MIGRATION_6_7
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -446,6 +453,76 @@ class HabitVaultMigrationTest {
             assertEquals(false, cat.isDemo)
 
             assertEquals(1, migrated.habitProgressEntryDao().getAllEntries().size)
+        } finally {
+            migrated.close()
+        }
+    }
+
+    @Test
+    fun migrate6To7PreservesAllV6HabitAndDemoDataAndSeedsFinanceCategories() = runTest {
+        val createdAtMillis = 1_767_000_000_000L
+        val epochDay = LocalDate.of(2026, 12, 30).toEpochDay()
+        createDatabaseFromExportedSchema(
+            version = 6,
+            schemaFileName = "6.json",
+            seedData = { db ->
+                db.execSQL(
+                    """
+                    INSERT INTO `habit_categories` (`id`, `name`, `icon_key`, `color_key`, `sort_order`, `is_demo`)
+                    VALUES (1, 'General', 'check', 'slate', 0, 0)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `habits` (
+                        `id`, `name`, `description`, `is_archived`, `created_at_epoch_millis`,
+                        `category_id`, `icon_key`, `color_key`, `frequency_type`,
+                        `weekdays_mask`, `weekly_target_count`, `reminder_minutes_of_day`,
+                        `start_date_epoch_day`, `routine_id`, `routine_sort_order`,
+                        `tracking_type`, `target_value_scaled`, `target_unit`, `target_description`, `is_demo`
+                    )
+                    VALUES (
+                        51, 'Morning Run', '5km', 0, $createdAtMillis,
+                        1, 'flame', 'emerald', 'DAILY',
+                        127, 7, 420, $epochDay, NULL, 0,
+                        'STANDARD', NULL, '', '', 0
+                    ),
+                    (
+                        52, 'Demo Walk', 'Sample', 0, $createdAtMillis,
+                        1, 'drop', 'teal', 'DAILY',
+                        127, 7, NULL, $epochDay, NULL, 0,
+                        'STANDARD', NULL, '', '', 1
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `habit_completion_logs` (`id`, `habit_id`, `date_epoch_day`, `completed_at_epoch_millis`)
+                    VALUES (901, 51, $epochDay, $createdAtMillis)
+                    """.trimIndent()
+                )
+            }
+        )
+
+        val migrated = Room.databaseBuilder(
+            context,
+            HabitVaultDatabase::class.java,
+            dbFile.absolutePath
+        )
+            .addMigrations(HabitVaultDatabase.MIGRATION_6_7)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val genuineHabits = migrated.habitDao().getGenuineHabits()
+            assertEquals(1, genuineHabits.size)
+            assertEquals("Morning Run", genuineHabits.first().name)
+            assertEquals(1, migrated.habitDao().countDemoHabits())
+            assertEquals(1, migrated.habitCompletionLogDao().getGenuineLogs().size)
+
+            val finCategories = migrated.financeDao().getAllCategories()
+            assertEquals(HabitVaultDatabase.DEFAULT_FINANCE_CATEGORIES.size, finCategories.size)
+            assertEquals(0, migrated.financeDao().getAllTransactions().size)
         } finally {
             migrated.close()
         }

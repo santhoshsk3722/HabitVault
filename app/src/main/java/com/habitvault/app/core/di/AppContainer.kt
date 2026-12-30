@@ -8,6 +8,7 @@ import com.habitvault.app.data.ai.OpenAiCompatibleCloudProvider
 import com.habitvault.app.data.ai.WeeklyReviewDismissalStore
 import com.habitvault.app.data.backup.LocalBackupManager
 import com.habitvault.app.data.demo.DemoDataManager
+import com.habitvault.app.data.finance.FinanceRepositoryImpl
 import com.habitvault.app.data.settings.AppearancePreferencesStore
 import com.habitvault.app.data.local.HabitVaultDatabase
 import com.habitvault.app.data.reminder.AndroidHabitReminderScheduler
@@ -24,8 +25,13 @@ import com.habitvault.app.domain.ai.GenerateHabitSuggestionsUseCase
 import com.habitvault.app.domain.ai.GenerateProductivityAdviceUseCase
 import com.habitvault.app.domain.ai.GenerateRoutineSuggestionsUseCase
 import com.habitvault.app.domain.ai.GenerateWeeklyInsightsUseCase
+import com.habitvault.app.domain.finance.FinanceRepository
 import com.habitvault.app.domain.reminder.HabitReminderScheduler
 import com.habitvault.app.domain.repository.HabitRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import com.habitvault.app.domain.usecase.AddProgressEntryUseCase
 import com.habitvault.app.domain.usecase.AssignHabitToRoutineUseCase
 import com.habitvault.app.domain.usecase.BuildWidgetSnapshotUseCase
@@ -51,8 +57,23 @@ import com.habitvault.app.domain.usecase.UpdateProgressEntryUseCase
 import com.habitvault.app.domain.widget.HabitWidgetUpdater
 
 class AppContainer(context: Context) {
+    private val appContext = context.applicationContext
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     val database: HabitVaultDatabase by lazy {
-        HabitVaultDatabase.create(context)
+        HabitVaultDatabase.create(appContext)
+    }
+
+    val financeRepository: FinanceRepository by lazy {
+        FinanceRepositoryImpl(database = database)
+    }
+
+    private fun handleHabitCompletedToday(habitId: Long) {
+        HabitNotificationHelper.cancelHabitNotification(appContext, habitId)
+        val today = currentDateProvider.currentDate.value
+        appScope.launch {
+            runCatching { financeRepository.evaluateHabitSavingsRules(habitId, today) }
+        }
     }
 
     val updateWorkScheduler: UpdateWorkScheduler by lazy {
@@ -135,9 +156,7 @@ class AppContainer(context: Context) {
         ToggleHabitCompletionUseCase(
             habitRepository = habitRepository,
             currentDateProvider = currentDateProvider,
-            onCompletedToday = { habitId ->
-                HabitNotificationHelper.cancelHabitNotification(context, habitId)
-            }
+            onCompletedToday = ::handleHabitCompletedToday
         )
     }
 
@@ -181,9 +200,7 @@ class AppContainer(context: Context) {
         CompleteRoutineUseCase(
             habitRepository = habitRepository,
             currentDateProvider = currentDateProvider,
-            onHabitCompletedToday = { habitId ->
-                HabitNotificationHelper.cancelHabitNotification(context, habitId)
-            }
+            onHabitCompletedToday = ::handleHabitCompletedToday
         )
     }
 
@@ -191,9 +208,7 @@ class AppContainer(context: Context) {
         AddProgressEntryUseCase(
             habitRepository = habitRepository,
             currentDateProvider = currentDateProvider,
-            onTargetCompletedToday = { habitId ->
-                HabitNotificationHelper.cancelHabitNotification(context, habitId)
-            }
+            onTargetCompletedToday = ::handleHabitCompletedToday
         )
     }
 

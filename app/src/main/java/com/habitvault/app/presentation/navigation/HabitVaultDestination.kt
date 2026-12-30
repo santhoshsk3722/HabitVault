@@ -11,18 +11,18 @@ enum class HabitVaultDestination(
 ) {
     DASHBOARD(
         route = "dashboard",
-        labelResId = R.string.nav_dashboard,
+        labelResId = R.string.nav_home,
         iconResId = R.drawable.ic_nav_dashboard
-    ),
-    PLANNER(
-        route = "planner",
-        labelResId = R.string.nav_planner,
-        iconResId = R.drawable.ic_nav_planner
     ),
     HABITS(
         route = "habits",
         labelResId = R.string.nav_habits,
         iconResId = R.drawable.ic_nav_habits
+    ),
+    MONEY(
+        route = "money",
+        labelResId = R.string.nav_money,
+        iconResId = R.drawable.ic_nav_money
     ),
     ANALYTICS(
         route = "analytics",

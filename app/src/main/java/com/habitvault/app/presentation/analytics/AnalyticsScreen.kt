@@ -35,6 +35,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +48,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.habitvault.app.R
+import com.habitvault.app.domain.finance.FinanceAnalyticsCalculator
+import com.habitvault.app.domain.finance.FinanceOverview
+import com.habitvault.app.domain.finance.InsightTone
+import com.habitvault.app.domain.finance.MoneyFormatter
 import com.habitvault.app.domain.model.AnalyticsOverview
 import com.habitvault.app.domain.model.AnalyticsPeriodType
 import com.habitvault.app.domain.model.ArchivedHabitSummary
@@ -54,11 +61,22 @@ import com.habitvault.app.presentation.common.AnimatedHabitProgressBar
 import com.habitvault.app.presentation.common.AnimatedPercentText
 import com.habitvault.app.presentation.common.AnimatedProgressRing
 import com.habitvault.app.presentation.common.AnimatedSection
+import com.habitvault.app.presentation.common.BentoCard
+import com.habitvault.app.presentation.common.DonutSlice
+import com.habitvault.app.presentation.common.FinanceDonutChart
 import com.habitvault.app.presentation.common.HabitIconBadge
+import com.habitvault.app.presentation.common.IncomeExpenseBarChart
+import com.habitvault.app.presentation.common.IncomeExpenseMonthPoint
 import com.habitvault.app.presentation.common.ModernEmptyState
 import com.habitvault.app.presentation.common.StreakStatChip
 import com.habitvault.app.presentation.common.WeeklyHistoryStrip
 import com.habitvault.app.presentation.common.toAccentColor
+import com.habitvault.app.presentation.theme.HvAmber
+import com.habitvault.app.presentation.theme.HvCoral
+import com.habitvault.app.presentation.theme.HvEmerald
+import com.habitvault.app.presentation.theme.HvIndigo
+import com.habitvault.app.presentation.theme.HvPurple
+import com.habitvault.app.presentation.theme.HvTeal
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -67,6 +85,12 @@ private val ShortDayMonthFormatter: DateTimeFormatter =
     DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
 private val MonthYearFormatter: DateTimeFormatter =
     DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
+
+enum class AnalyticsSectionTab(val label: String) {
+    HABITS("Habits"),
+    MONEY("Money"),
+    COMBINED("Combined")
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,8 +104,10 @@ fun AnalyticsScreen(
     onNextHeatmapMonth: () -> Unit = {},
     onSelectCalendarDate: (LocalDate) -> Unit = {},
     onUnarchiveHabit: (Long) -> Unit = {},
+    financeOverview: FinanceOverview? = null,
     modifier: Modifier = Modifier
 ) {
+    var selectedSection by remember { mutableStateOf(AnalyticsSectionTab.HABITS) }
     Scaffold(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -113,6 +139,40 @@ fun AnalyticsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            if (financeOverview != null) {
+                item(key = "section_toggle") {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        AnalyticsSectionTab.entries.forEachIndexed { index, tab ->
+                            SegmentedButton(
+                                selected = selectedSection == tab,
+                                onClick = { selectedSection = tab },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = AnalyticsSectionTab.entries.size
+                                )
+                            ) { Text(tab.label, maxLines = 1) }
+                        }
+                    }
+                }
+            }
+
+            if (selectedSection == AnalyticsSectionTab.MONEY && financeOverview != null) {
+                item(key = "money_analytics") {
+                    MoneyAnalyticsContent(overview = financeOverview)
+                }
+                return@LazyColumn
+            }
+
+            if (selectedSection == AnalyticsSectionTab.COMBINED && financeOverview != null) {
+                item(key = "combined_analytics") {
+                    CombinedAnalyticsContent(
+                        habitOverview = uiState.overview,
+                        financeOverview = financeOverview
+                    )
+                }
+                return@LazyColumn
+            }
+
             item(key = "period_toggle") {
                 val options = listOf(
                     AnalyticsPeriodType.WEEK to stringResource(R.string.analytics_period_week),
@@ -583,6 +643,129 @@ private fun ArchivedHabitRow(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(text = stringResource(R.string.action_restore))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoneyAnalyticsContent(overview: FinanceOverview) {
+    val palette = listOf(HvIndigo, HvCoral, HvEmerald, HvTeal, HvAmber, HvPurple)
+    val summary = overview.monthSummary
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        BentoCard(modifier = Modifier.fillMaxWidth()) {
+            Text("Spending by Category", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(10.dp))
+            if (summary.spendByCategory.isEmpty()) {
+                Text(
+                    "No expenses recorded this month yet.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                val slices = summary.spendByCategory.mapIndexed { idx, s ->
+                    DonutSlice(
+                        label = s.categoryName,
+                        value = s.netSpendMinor,
+                        valueFormatted = MoneyFormatter.formatCompact(s.netSpendMinor),
+                        color = palette[idx % palette.size]
+                    )
+                }
+                FinanceDonutChart(
+                    slices = slices,
+                    centerLabel = "NET SPENT",
+                    centerValue = MoneyFormatter.formatCompact(summary.netExpenseMinor)
+                )
+            }
+        }
+        BentoCard(modifier = Modifier.fillMaxWidth()) {
+            Text("6-Month Cashflow", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(10.dp))
+            IncomeExpenseBarChart(
+                points = overview.sixMonthTrend.map {
+                    IncomeExpenseMonthPoint(it.label, it.incomeMinor, it.netExpenseMinor)
+                }
+            )
+        }
+        BentoCard(modifier = Modifier.fillMaxWidth()) {
+            Text("Savings Summary", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Confirmed: ${MoneyFormatter.format(overview.totalConfirmedSavingsMinor)} • From habits: ${MoneyFormatter.format(overview.totalHabitRewardSavingsMinor)}",
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (summary.refundMinor > 0L || summary.transferMinor > 0L) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Refunds netted: ${MoneyFormatter.format(summary.refundMinor)} • Transfers excluded: ${MoneyFormatter.format(summary.transferMinor)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HvTeal
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CombinedAnalyticsContent(
+    habitOverview: AnalyticsOverview?,
+    financeOverview: FinanceOverview
+) {
+    val insights = FinanceAnalyticsCalculator.buildCombinedInsights(
+        habitConsistencyPercent = habitOverview?.overallConsistencyPercent,
+        bestCurrentStreak = habitOverview?.bestCurrentStreak ?: 0,
+        financeOverview = financeOverview
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BentoCard(modifier = Modifier.weight(1f), contentPadding = 14.dp) {
+                Text("Habit Rhythm", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = formatPercent(habitOverview?.overallConsistencyPercent),
+                    style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                    color = HvIndigo
+                )
+                Text("30d consistency", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            BentoCard(modifier = Modifier.weight(1f), contentPadding = 14.dp) {
+                Text("Savings Rate", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = formatPercent(financeOverview.monthSummary.savingsRatePercent),
+                    style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                    color = HvEmerald
+                )
+                Text("This month", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        BentoCard(modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
+            Text("Habit-Linked Savings", style = MaterialTheme.typography.titleSmall)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = MoneyFormatter.format(financeOverview.totalHabitRewardSavingsMinor),
+                style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                color = HvTeal
+            )
+            if (financeOverview.pendingHabitRewardCount > 0) {
+                Text(
+                    text = "${financeOverview.pendingHabitRewardCount} reward(s) awaiting approval in Money Vault",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HvAmber
+                )
+            }
+        }
+        insights.forEach { insight ->
+            val accent = when (insight.tone) {
+                InsightTone.POSITIVE -> HvEmerald
+                InsightTone.WARNING -> HvCoral
+                InsightTone.INFO -> HvIndigo
+            }
+            BentoCard(modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
+                Text(insight.title, style = MaterialTheme.typography.titleSmall, color = accent)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(insight.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

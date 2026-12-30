@@ -1,13 +1,21 @@
 package com.habitvault.app.data.backup
 
+import com.habitvault.app.domain.backup.BackupBudget
 import com.habitvault.app.domain.backup.BackupCategory
 import com.habitvault.app.domain.backup.BackupCompletionLog
+import com.habitvault.app.domain.backup.BackupFinanceBundle
+import com.habitvault.app.domain.backup.BackupFinanceCategory
 import com.habitvault.app.domain.backup.BackupHabit
+import com.habitvault.app.domain.backup.BackupHabitSavingsRule
 import com.habitvault.app.domain.backup.BackupParseResult
 import com.habitvault.app.domain.backup.BackupPayload
 import com.habitvault.app.domain.backup.BackupPreferences
 import com.habitvault.app.domain.backup.BackupProgressEntry
+import com.habitvault.app.domain.backup.BackupRecurringRule
 import com.habitvault.app.domain.backup.BackupRoutine
+import com.habitvault.app.domain.backup.BackupSavingsContribution
+import com.habitvault.app.domain.backup.BackupSavingsGoal
+import com.habitvault.app.domain.backup.BackupTransaction
 import com.habitvault.app.domain.model.HabitFrequencyType
 import com.habitvault.app.domain.model.HabitTrackingType
 import org.json.JSONArray
@@ -126,6 +134,156 @@ object BackupJsonCodec {
             )
         }
         root.put("progressEntries", entriesArray)
+
+        payload.finance?.let { fin ->
+            val finObj = JSONObject()
+            finObj.put(
+                "categories",
+                JSONArray().apply {
+                    fin.categories.forEach { c ->
+                        put(
+                            JSONObject().apply {
+                                put("id", c.id)
+                                put("name", c.name)
+                                put("type", c.type)
+                                put("iconKey", c.iconKey)
+                                put("colorKey", c.colorKey)
+                                put("sortOrder", c.sortOrder)
+                            }
+                        )
+                    }
+                }
+            )
+            finObj.put(
+                "recurringRules",
+                JSONArray().apply {
+                    fin.recurringRules.forEach { r ->
+                        put(
+                            JSONObject().apply {
+                                put("id", r.id)
+                                put("type", r.type)
+                                put("title", r.title)
+                                put("amountMinor", r.amountMinor)
+                                put("currencyCode", r.currencyCode)
+                                put("categoryId", r.categoryId)
+                                put("paymentMethod", r.paymentMethod)
+                                put("frequency", r.frequency)
+                                put("intervalCount", r.intervalCount)
+                                put("startDateEpochDay", r.startDateEpochDay)
+                                put("nextOccurrenceEpochDay", r.nextOccurrenceEpochDay)
+                                put("endDateEpochDay", r.endDateEpochDay ?: JSONObject.NULL)
+                                put("status", r.status)
+                                put("createdAtEpochMillis", r.createdAtEpochMillis)
+                            }
+                        )
+                    }
+                }
+            )
+            finObj.put(
+                "transactions",
+                JSONArray().apply {
+                    fin.transactions.forEach { t ->
+                        put(
+                            JSONObject().apply {
+                                put("id", t.id)
+                                put("type", t.type)
+                                put("amountMinor", t.amountMinor)
+                                put("currencyCode", t.currencyCode)
+                                put("categoryId", t.categoryId ?: JSONObject.NULL)
+                                put("merchant", t.merchant)
+                                put("note", t.note)
+                                put("paymentMethod", t.paymentMethod)
+                                put("accountLast4", t.accountLast4)
+                                put("occurredDateEpochDay", t.occurredDateEpochDay)
+                                put("occurredAtEpochMillis", t.occurredAtEpochMillis)
+                                put("recurringRuleId", t.recurringRuleId ?: JSONObject.NULL)
+                                put("recurringOccurrenceDay", t.recurringOccurrenceDay ?: JSONObject.NULL)
+                                put("createdAtEpochMillis", t.createdAtEpochMillis)
+                            }
+                        )
+                    }
+                }
+            )
+            finObj.put(
+                "budgets",
+                JSONArray().apply {
+                    fin.budgets.forEach { b ->
+                        put(
+                            JSONObject().apply {
+                                put("id", b.id)
+                                put("yearMonth", b.yearMonth)
+                                put("categoryId", b.categoryId ?: JSONObject.NULL)
+                                put("limitMinor", b.limitMinor)
+                                put("currencyCode", b.currencyCode)
+                                put("alertThresholdPercent", b.alertThresholdPercent)
+                            }
+                        )
+                    }
+                }
+            )
+            finObj.put(
+                "savingsGoals",
+                JSONArray().apply {
+                    fin.savingsGoals.forEach { g ->
+                        put(
+                            JSONObject().apply {
+                                put("id", g.id)
+                                put("name", g.name)
+                                put("targetMinor", g.targetMinor)
+                                put("currencyCode", g.currencyCode)
+                                put("targetDateEpochDay", g.targetDateEpochDay ?: JSONObject.NULL)
+                                put("iconKey", g.iconKey)
+                                put("colorKey", g.colorKey)
+                                put("isArchived", g.isArchived)
+                                put("createdAtEpochMillis", g.createdAtEpochMillis)
+                            }
+                        )
+                    }
+                }
+            )
+            finObj.put(
+                "savingsContributions",
+                JSONArray().apply {
+                    fin.savingsContributions.forEach { sc ->
+                        put(
+                            JSONObject().apply {
+                                put("id", sc.id)
+                                put("goalId", sc.goalId)
+                                put("type", sc.type)
+                                put("amountMinor", sc.amountMinor)
+                                put("currencyCode", sc.currencyCode)
+                                put("dateEpochDay", sc.dateEpochDay)
+                                put("note", sc.note)
+                                put("sourceHabitId", sc.sourceHabitId ?: JSONObject.NULL)
+                                put("sourceRuleId", sc.sourceRuleId ?: JSONObject.NULL)
+                                put("status", sc.status)
+                                put("createdAtEpochMillis", sc.createdAtEpochMillis)
+                            }
+                        )
+                    }
+                }
+            )
+            finObj.put(
+                "habitSavingsRules",
+                JSONArray().apply {
+                    fin.habitSavingsRules.forEach { hr ->
+                        put(
+                            JSONObject().apply {
+                                put("id", hr.id)
+                                put("habitId", hr.habitId)
+                                put("goalId", hr.goalId)
+                                put("triggerType", hr.triggerType)
+                                put("amountMinor", hr.amountMinor)
+                                put("currencyCode", hr.currencyCode)
+                                put("requiresConfirmation", hr.requiresConfirmation)
+                                put("isEnabled", hr.isEnabled)
+                            }
+                        )
+                    }
+                }
+            )
+            root.put("finance", finObj)
+        }
 
         val prefsObj = JSONObject().apply {
             put("hasPromptedExactAlarm", payload.preferences.hasPromptedExactAlarm)
@@ -456,6 +614,201 @@ object BackupJsonCodec {
                 }
             }
 
+            val financeBundle: BackupFinanceBundle? = root.optJSONObject("finance")?.let { finObj ->
+                val finCategories = mutableListOf<BackupFinanceCategory>()
+                val finCatIds = mutableSetOf<Long>()
+                finObj.optJSONArray("categories")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val id = o.getLong("id")
+                        if (id <= 0L || !finCatIds.add(id)) {
+                            return BackupParseResult.Failure("Invalid or duplicate finance category ID: $id.")
+                        }
+                        finCategories.add(
+                            BackupFinanceCategory(
+                                id = id,
+                                name = o.getString("name").trim(),
+                                type = o.getString("type"),
+                                iconKey = o.optString("iconKey", "check"),
+                                colorKey = o.optString("colorKey", "slate"),
+                                sortOrder = o.optInt("sortOrder", i)
+                            )
+                        )
+                    }
+                }
+                val recRules = mutableListOf<BackupRecurringRule>()
+                val recIds = mutableSetOf<Long>()
+                finObj.optJSONArray("recurringRules")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val id = o.getLong("id")
+                        val catId = o.getLong("categoryId")
+                        if (id <= 0L || !recIds.add(id)) {
+                            return BackupParseResult.Failure("Invalid or duplicate recurring rule ID: $id.")
+                        }
+                        if (catId !in finCatIds) {
+                            return BackupParseResult.Failure("Recurring rule $id references missing finance category $catId.")
+                        }
+                        recRules.add(
+                            BackupRecurringRule(
+                                id = id,
+                                type = o.getString("type"),
+                                title = o.getString("title").trim(),
+                                amountMinor = o.getLong("amountMinor"),
+                                currencyCode = o.optString("currencyCode", "INR"),
+                                categoryId = catId,
+                                paymentMethod = o.optString("paymentMethod", "UPI"),
+                                frequency = o.getString("frequency"),
+                                intervalCount = o.optInt("intervalCount", 1),
+                                startDateEpochDay = o.getLong("startDateEpochDay"),
+                                nextOccurrenceEpochDay = o.getLong("nextOccurrenceEpochDay"),
+                                endDateEpochDay = if (o.isNull("endDateEpochDay") || !o.has("endDateEpochDay")) null else o.getLong("endDateEpochDay"),
+                                status = o.optString("status", "ACTIVE"),
+                                createdAtEpochMillis = o.optLong("createdAtEpochMillis", 0L)
+                            )
+                        )
+                    }
+                }
+                val txList = mutableListOf<BackupTransaction>()
+                val txIds = mutableSetOf<Long>()
+                finObj.optJSONArray("transactions")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val id = o.getLong("id")
+                        val catId = if (o.isNull("categoryId") || !o.has("categoryId")) null else o.getLong("categoryId")
+                        val recId = if (o.isNull("recurringRuleId") || !o.has("recurringRuleId")) null else o.getLong("recurringRuleId")
+                        if (id <= 0L || !txIds.add(id)) {
+                            return BackupParseResult.Failure("Invalid or duplicate transaction ID: $id.")
+                        }
+                        if (catId != null && catId !in finCatIds) {
+                            return BackupParseResult.Failure("Transaction $id references missing finance category $catId.")
+                        }
+                        if (o.getLong("amountMinor") <= 0L) {
+                            return BackupParseResult.Failure("Transaction $id amount must be positive.")
+                        }
+                        txList.add(
+                            BackupTransaction(
+                                id = id,
+                                type = o.getString("type"),
+                                amountMinor = o.getLong("amountMinor"),
+                                currencyCode = o.optString("currencyCode", "INR"),
+                                categoryId = catId,
+                                merchant = o.optString("merchant", ""),
+                                note = o.optString("note", ""),
+                                paymentMethod = o.optString("paymentMethod", "UPI"),
+                                accountLast4 = o.optString("accountLast4", ""),
+                                occurredDateEpochDay = o.getLong("occurredDateEpochDay"),
+                                occurredAtEpochMillis = o.optLong("occurredAtEpochMillis", 0L),
+                                recurringRuleId = recId?.takeIf { it in recIds },
+                                recurringOccurrenceDay = if (o.isNull("recurringOccurrenceDay") || !o.has("recurringOccurrenceDay")) null else o.getLong("recurringOccurrenceDay"),
+                                createdAtEpochMillis = o.optLong("createdAtEpochMillis", 0L)
+                            )
+                        )
+                    }
+                }
+                val budgetList = mutableListOf<BackupBudget>()
+                finObj.optJSONArray("budgets")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val catId = if (o.isNull("categoryId") || !o.has("categoryId")) null else o.getLong("categoryId")
+                        if (catId != null && catId !in finCatIds) {
+                            return BackupParseResult.Failure("Budget references missing finance category $catId.")
+                        }
+                        budgetList.add(
+                            BackupBudget(
+                                id = o.getLong("id"),
+                                yearMonth = o.getString("yearMonth"),
+                                categoryId = catId,
+                                limitMinor = o.getLong("limitMinor"),
+                                currencyCode = o.optString("currencyCode", "INR"),
+                                alertThresholdPercent = o.optInt("alertThresholdPercent", 80)
+                            )
+                        )
+                    }
+                }
+                val goalList = mutableListOf<BackupSavingsGoal>()
+                val goalIds = mutableSetOf<Long>()
+                finObj.optJSONArray("savingsGoals")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val id = o.getLong("id")
+                        if (id <= 0L || !goalIds.add(id)) {
+                            return BackupParseResult.Failure("Invalid or duplicate savings goal ID: $id.")
+                        }
+                        goalList.add(
+                            BackupSavingsGoal(
+                                id = id,
+                                name = o.getString("name").trim(),
+                                targetMinor = o.getLong("targetMinor"),
+                                currencyCode = o.optString("currencyCode", "INR"),
+                                targetDateEpochDay = if (o.isNull("targetDateEpochDay") || !o.has("targetDateEpochDay")) null else o.getLong("targetDateEpochDay"),
+                                iconKey = o.optString("iconKey", "star"),
+                                colorKey = o.optString("colorKey", "emerald"),
+                                isArchived = o.optBoolean("isArchived", false),
+                                createdAtEpochMillis = o.optLong("createdAtEpochMillis", 0L)
+                            )
+                        )
+                    }
+                }
+                val contribList = mutableListOf<BackupSavingsContribution>()
+                finObj.optJSONArray("savingsContributions")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val goalId = o.getLong("goalId")
+                        if (goalId !in goalIds) {
+                            return BackupParseResult.Failure("Savings contribution references missing goal $goalId.")
+                        }
+                        val srcHabit = if (o.isNull("sourceHabitId") || !o.has("sourceHabitId")) null else o.getLong("sourceHabitId")
+                        val srcRule = if (o.isNull("sourceRuleId") || !o.has("sourceRuleId")) null else o.getLong("sourceRuleId")
+                        contribList.add(
+                            BackupSavingsContribution(
+                                id = o.getLong("id"),
+                                goalId = goalId,
+                                type = o.getString("type"),
+                                amountMinor = o.getLong("amountMinor"),
+                                currencyCode = o.optString("currencyCode", "INR"),
+                                dateEpochDay = o.getLong("dateEpochDay"),
+                                note = o.optString("note", ""),
+                                sourceHabitId = srcHabit?.takeIf { it in habitIds },
+                                sourceRuleId = srcRule,
+                                status = o.optString("status", "CONFIRMED"),
+                                createdAtEpochMillis = o.optLong("createdAtEpochMillis", 0L)
+                            )
+                        )
+                    }
+                }
+                val ruleList = mutableListOf<BackupHabitSavingsRule>()
+                finObj.optJSONArray("habitSavingsRules")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val hId = o.getLong("habitId")
+                        val gId = o.getLong("goalId")
+                        if (hId !in habitIds || gId !in goalIds) continue
+                        ruleList.add(
+                            BackupHabitSavingsRule(
+                                id = o.getLong("id"),
+                                habitId = hId,
+                                goalId = gId,
+                                triggerType = o.optString("triggerType", "DAILY_COMPLETION"),
+                                amountMinor = o.getLong("amountMinor"),
+                                currencyCode = o.optString("currencyCode", "INR"),
+                                requiresConfirmation = o.optBoolean("requiresConfirmation", true),
+                                isEnabled = o.optBoolean("isEnabled", true)
+                            )
+                        )
+                    }
+                }
+                BackupFinanceBundle(
+                    categories = finCategories,
+                    recurringRules = recRules,
+                    transactions = txList,
+                    budgets = budgetList,
+                    savingsGoals = goalList,
+                    savingsContributions = contribList,
+                    habitSavingsRules = ruleList
+                )
+            }
+
             val preferences = root.optJSONObject("preferences")?.let { prefsObj ->
                 val hasPrompted = prefsObj.optBoolean("hasPromptedExactAlarm", false)
                 val dedupDay = if (prefsObj.isNull("reminderDedupEpochDay") || !prefsObj.has("reminderDedupEpochDay")) {
@@ -492,6 +845,7 @@ object BackupJsonCodec {
                     habits = habits,
                     completionLogs = logs,
                     progressEntries = progressEntries,
+                    finance = financeBundle,
                     preferences = preferences
                 )
             )

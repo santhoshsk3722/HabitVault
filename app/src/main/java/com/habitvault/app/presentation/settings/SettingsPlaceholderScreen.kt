@@ -231,7 +231,7 @@ fun SettingsPlaceholderScreen(
                             )
                             if (uiState.demoStatus.isLoaded) {
                                 Text(
-                                    text = "Status: ${uiState.demoStatus.demoHabitCount} habits • ${uiState.demoStatus.demoRoutineCount} routines • ${uiState.demoStatus.demoCompletionLogCount} logs • ${uiState.demoStatus.demoProgressEntryCount} progress entries",
+                                    text = "Status: ${uiState.demoStatus.demoHabitCount} habits • ${uiState.demoStatus.demoRoutineCount} routines • ${uiState.demoStatus.demoTransactionCount} txns • ${uiState.demoStatus.demoSavingsGoalCount} goals",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -401,7 +401,16 @@ fun SettingsPlaceholderScreen(
                         SettingsRowItem(
                             iconRes = R.drawable.ic_habit_check,
                             title = "Local-first privacy",
-                            subtitle = "Habits, routines, measurable progress entries, and analytics stay on your device in Room database schema v5."
+                            subtitle = "Habits, routines, measurable progress, transactions, budgets, and savings goals stay on your device in Room schema v7."
+                        )
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                        SettingsRowItem(
+                            iconRes = R.drawable.ic_nav_money,
+                            title = "Roadmap: v0.35 Transaction Detection",
+                            subtitle = "Reliable SMS & bank-app notification detection with OTP filtering and approval queue is planned for v0.35."
                         )
                     }
                 }

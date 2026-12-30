@@ -41,6 +41,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -107,9 +110,34 @@ fun HabitsScreen(
     onAddProgressEntry: (Long, Long, String) -> Unit = { _, _, _ -> },
     onUpdateProgressEntry: (Long, Long, String) -> Unit = { _, _, _ -> },
     onDeleteProgressEntry: (Long) -> Unit = {},
+    routinesContent: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var showDatePicker by remember { mutableStateOf(false) }
+    var showRoutinesTab by remember { mutableStateOf(false) }
+
+    if (showRoutinesTab && routinesContent != null) {
+        Column(modifier = modifier.fillMaxSize()) {
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
+            ) {
+                SegmentedButton(
+                    selected = false,
+                    onClick = { showRoutinesTab = false },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                ) { Text("Today") }
+                SegmentedButton(
+                    selected = true,
+                    onClick = { showRoutinesTab = true },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                ) { Text("Routines") }
+            }
+            routinesContent()
+        }
+        return
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -169,6 +197,23 @@ fun HabitsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            if (routinesContent != null) {
+                item(key = "habits_routines_toggle") {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        SegmentedButton(
+                            selected = !showRoutinesTab,
+                            onClick = { showRoutinesTab = false },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                        ) { Text("Today") }
+                        SegmentedButton(
+                            selected = showRoutinesTab,
+                            onClick = { showRoutinesTab = true },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                        ) { Text("Routines") }
+                    }
+                }
+            }
+
             item(key = "date_selector") {
                 DateSelectorBar(
                     selectedDate = uiState.selectedDate,

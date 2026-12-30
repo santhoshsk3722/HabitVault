@@ -37,6 +37,9 @@ interface HabitCompletionLogDao {
     @Query("SELECT * FROM habit_completion_logs WHERE habit_id = :habitId ORDER BY date_epoch_day DESC")
     fun observeLogsForHabit(habitId: Long): Flow<List<HabitCompletionLogEntity>>
 
+    @Query("SELECT * FROM habit_completion_logs WHERE habit_id = :habitId ORDER BY date_epoch_day DESC")
+    suspend fun getLogsForHabit(habitId: Long): List<HabitCompletionLogEntity>
+
     @Query(
         "SELECT EXISTS(SELECT 1 FROM habit_completion_logs WHERE habit_id = :habitId AND date_epoch_day = :dateEpochDay)"
     )

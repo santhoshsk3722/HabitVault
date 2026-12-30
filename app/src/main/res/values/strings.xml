@@ -3,6 +3,8 @@
     <string name="app_name">HabitVault</string>
 
     <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_money">Money</string>
     <string name="nav_planner">Planner</string>
     <string name="nav_habits">Habits</string>
     <string name="nav_analytics">Analytics</string>

@@ -12,7 +12,7 @@ enum class ThemeMode(val key: String, val label: String) {
 
     companion object {
         fun fromKey(key: String?): ThemeMode =
-            entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: SYSTEM
+            entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: DARK
     }
 }
 
@@ -39,7 +39,7 @@ enum class TransitionSpeed(val key: String, val label: String, val durationMulti
 }
 
 data class AppearancePreferences(
-    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themeMode: ThemeMode = ThemeMode.DARK,
     val animationsEnabled: Boolean = true,
     val intensity: AnimationIntensity = AnimationIntensity.BALANCED,
     val speed: TransitionSpeed = TransitionSpeed.NORMAL,

@@ -4,8 +4,12 @@ import android.content.res.Configuration
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,12 +23,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -35,6 +42,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -43,22 +53,32 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.habitvault.app.R
+import com.habitvault.app.domain.finance.FinanceOverview
+import com.habitvault.app.domain.finance.MoneyFormatter
 import com.habitvault.app.domain.model.DailyProgressSummary
 import com.habitvault.app.domain.model.HabitFrequencyType
 import com.habitvault.app.domain.model.HabitWithProgress
 import com.habitvault.app.presentation.common.AnimatedSection
+import com.habitvault.app.presentation.common.BentoCard
 import com.habitvault.app.presentation.common.CompletionToggleButton
-import com.habitvault.app.presentation.common.DailyProgressHero
+import com.habitvault.app.presentation.common.GradientHeroCard
 import com.habitvault.app.presentation.common.HabitIconBadge
 import com.habitvault.app.presentation.common.HabitStreakBadge
 import com.habitvault.app.presentation.common.MeasurableProgressInline
 import com.habitvault.app.presentation.common.ModernEmptyState
 import com.habitvault.app.presentation.common.MotionSpec
 import com.habitvault.app.presentation.common.ProgressEntryDialog
+import com.habitvault.app.presentation.common.bentoGlassBorder
 import com.habitvault.app.presentation.common.toAccentColor
 import com.habitvault.app.presentation.common.toDisplayTime
 import com.habitvault.app.presentation.common.toFullDisplayDate
 import com.habitvault.app.presentation.theme.HabitVaultTheme
+import com.habitvault.app.presentation.theme.HvAmber
+import com.habitvault.app.presentation.theme.HvCoral
+import com.habitvault.app.presentation.theme.HvEmerald
+import com.habitvault.app.presentation.theme.HvIndigo
+import com.habitvault.app.presentation.theme.HvPurple
+import com.habitvault.app.presentation.theme.HvTeal
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -75,6 +95,10 @@ fun DashboardScreen(
     onDeleteProgressEntry: (Long) -> Unit = {},
     onOpenAiAssistant: () -> Unit = {},
     onOpenWeeklyReview: () -> Unit = {},
+    financeOverview: FinanceOverview? = null,
+    onOpenMoney: () -> Unit = {},
+    onQuickAddExpense: () -> Unit = {},
+    onQuickAddIncome: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Scaffold(
@@ -115,74 +139,230 @@ fun DashboardScreen(
 
             item(key = "progress_hero") {
                 AnimatedSection(index = 0) {
-                    DailyProgressHero(
-                        completedCount = uiState.summary.completedTodayCount,
-                        scheduledCount = uiState.summary.scheduledTodayCount,
-                        activeCount = uiState.summary.totalActiveHabits,
-                        completionPercent = uiState.summary.completionPercent
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // Left Bento Hero: Daily Habit Completion Ring (Indigo -> Purple)
+                        GradientHeroCard(
+                            colors = listOf(HvIndigo, HvPurple),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = 14.dp
+                        ) {
+                            Text(
+                                text = "DAILY HABITS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.82f)
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(modifier = Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+                                    val fraction = (uiState.summary.completionPercent / 100f).coerceIn(0f, 1f)
+                                    Canvas(modifier = Modifier.size(54.dp)) {
+                                        val sw = 6.dp.toPx()
+                                        drawArc(
+                                            color = Color.White.copy(alpha = 0.24f),
+                                            startAngle = 0f,
+                                            sweepAngle = 360f,
+                                            useCenter = false,
+                                            style = Stroke(width = sw, cap = StrokeCap.Round)
+                                        )
+                                        drawArc(
+                                            color = Color.White,
+                                            startAngle = -90f,
+                                            sweepAngle = 360f * fraction,
+                                            useCenter = false,
+                                            style = Stroke(width = sw, cap = StrokeCap.Round)
+                                        )
+                                    }
+                                    Text(
+                                        text = "${uiState.summary.completionPercent}%",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = Color.White
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = "${uiState.summary.completedTodayCount}/${uiState.summary.scheduledTodayCount}",
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = Color.White
+                                    )
+                                    Text(
+                                        text = "${uiState.summary.totalActiveHabits} active",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.82f),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        // Right Bento Hero: Total Savings (Emerald -> Teal)
+                        GradientHeroCard(
+                            colors = listOf(Color(0xFF059669), HvTeal),
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenMoney,
+                            contentPadding = 14.dp
+                        ) {
+                            Text(
+                                text = "TOTAL SAVINGS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.82f)
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = MoneyFormatter.formatCompact(
+                                    financeOverview?.totalConfirmedSavingsMinor ?: 0L
+                                ),
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            val rewardMinor = financeOverview?.totalHabitRewardSavingsMinor ?: 0L
+                            val pendingCount = financeOverview?.pendingHabitRewardCount ?: 0
+                            Text(
+                                text = when {
+                                    pendingCount > 0 -> "$pendingCount reward(s) pending"
+                                    rewardMinor > 0L -> "${MoneyFormatter.formatCompact(rewardMinor)} from habits"
+                                    else -> "Tap to open vault"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.86f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            item(key = "cashflow_row") {
+                val monthSummary = financeOverview?.monthSummary
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    BentoCard(
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenMoney,
+                        contentPadding = 14.dp
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(HvEmerald))
+                            Text(
+                                text = "Income",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = MoneyFormatter.format(monthSummary?.incomeMinor ?: 0L),
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                    }
+                    BentoCard(
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenMoney,
+                        contentPadding = 14.dp
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(HvCoral))
+                            Text(
+                                text = "Expenses",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = MoneyFormatter.format(monthSummary?.netExpenseMinor ?: 0L),
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            financeOverview?.monthSummary?.overallBudgetStatus?.let { budgetStatus ->
+                item(key = "budget_bar") {
+                    val barColor = when {
+                        budgetStatus.isExceeded -> HvCoral
+                        budgetStatus.isAlertTriggered -> HvAmber
+                        else -> HvTeal
+                    }
+                    BentoCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onOpenMoney,
+                        contentPadding = 14.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Monthly Budget",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${budgetStatus.percentUsed}% • ${MoneyFormatter.formatCompact(budgetStatus.spentMinor)} / ${MoneyFormatter.formatCompact(budgetStatus.budget.limitMinor)}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = barColor
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LinearProgressIndicator(
+                            progress = { (budgetStatus.percentUsed / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
+                            color = barColor,
+                            trackColor = barColor.copy(alpha = 0.16f),
+                            strokeCap = StrokeCap.Round
+                        )
+                    }
                 }
             }
 
             item(key = "ai_shortcut") {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable(onClick = onOpenWeeklyReview),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = "Weekly Review",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "Trends & improvements",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable(onClick = onOpenAiAssistant),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = "AI Assistant",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "Insights & coach",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
-                        }
-                    }
+                    QuickActionPill("+ Expense", HvCoral, onQuickAddExpense)
+                    QuickActionPill("+ Income", HvEmerald, onQuickAddIncome)
+                    QuickActionPill("Weekly Review", HvIndigo, onOpenWeeklyReview)
+                    QuickActionPill("AI Coach", HvPurple, onOpenAiAssistant)
                 }
             }
 
@@ -355,6 +535,36 @@ fun DashboardScreen(
             onDeleteEntry = onDeleteProgressEntry,
             onDismiss = onDismissProgressDialog
         )
+    }
+}
+
+@Composable
+private fun QuickActionPill(
+    label: String,
+    accent: Color,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(999.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = bentoGlassBorder()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(accent))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
+            )
+        }
     }
 }
 

@@ -69,6 +69,9 @@ class MainActivity : ComponentActivity() {
         )
         lifecycleScope.launch(Dispatchers.IO) {
             appContainer.appUpdateManager.checkIfDue(autoDownload = true)
+            appContainer.financeRepository.processDueRecurringRules(
+                appContainer.currentDateProvider.currentDate.value
+            )
         }
     }
 }

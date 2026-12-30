@@ -4,22 +4,37 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import com.habitvault.app.data.local.HabitVaultDatabase
+import com.habitvault.app.data.local.entity.BudgetEntity
+import com.habitvault.app.data.local.entity.FinanceCategoryEntity
 import com.habitvault.app.data.local.entity.HabitCategoryEntity
 import com.habitvault.app.data.local.entity.HabitCompletionLogEntity
 import com.habitvault.app.data.local.entity.HabitEntity
 import com.habitvault.app.data.local.entity.HabitProgressEntryEntity
 import com.habitvault.app.data.local.entity.HabitRoutineEntity
+import com.habitvault.app.data.local.entity.HabitSavingsRuleEntity
+import com.habitvault.app.data.local.entity.RecurringRuleEntity
+import com.habitvault.app.data.local.entity.SavingsContributionEntity
+import com.habitvault.app.data.local.entity.SavingsGoalEntity
+import com.habitvault.app.data.local.entity.TransactionEntity
 import com.habitvault.app.data.reminder.ExactAlarmPromptStore
 import com.habitvault.app.data.reminder.ReminderDeduplicationStore
+import com.habitvault.app.domain.backup.BackupBudget
 import com.habitvault.app.domain.backup.BackupCategory
 import com.habitvault.app.domain.backup.BackupCompletionLog
+import com.habitvault.app.domain.backup.BackupFinanceBundle
+import com.habitvault.app.domain.backup.BackupFinanceCategory
 import com.habitvault.app.domain.backup.BackupHabit
+import com.habitvault.app.domain.backup.BackupHabitSavingsRule
 import com.habitvault.app.domain.backup.BackupParseResult
 import com.habitvault.app.domain.backup.BackupPayload
 import com.habitvault.app.domain.backup.BackupPreferences
 import com.habitvault.app.domain.backup.BackupProgressEntry
+import com.habitvault.app.domain.backup.BackupRecurringRule
 import com.habitvault.app.domain.backup.BackupRoutine
+import com.habitvault.app.domain.backup.BackupSavingsContribution
+import com.habitvault.app.domain.backup.BackupSavingsGoal
 import com.habitvault.app.domain.backup.BackupSummary
+import com.habitvault.app.domain.backup.BackupTransaction
 import com.habitvault.app.domain.reminder.HabitReminderScheduler
 import com.habitvault.app.domain.repository.HabitRepository
 import com.habitvault.app.domain.time.CurrentDateProvider
@@ -45,13 +60,21 @@ class LocalBackupManager(
         val appVersionName = resolveAppVersionName()
 
         val snapshot = database.withTransaction {
+            val finDao = database.financeDao()
             // Strictly exclude temporary demo data (is_demo = 1) from ordinary user backups.
             val cats = database.habitCategoryDao().getGenuineCategories()
             val rots = database.habitRoutineDao().getGenuineRoutines()
             val habs = database.habitDao().getGenuineHabits()
             val completionLogs = database.habitCompletionLogDao().getGenuineLogs()
             val entries = database.habitProgressEntryDao().getGenuineEntries()
-            listOf(cats, rots, habs, completionLogs, entries)
+            val finCats = finDao.getGenuineCategories()
+            val finRules = finDao.getGenuineRecurringRules()
+            val finTx = finDao.getGenuineTransactions()
+            val finBudgets = finDao.getGenuineBudgets()
+            val finGoals = finDao.getGenuineSavingsGoals()
+            val finContribs = finDao.getGenuineSavingsContributions()
+            val finHabitRules = finDao.getGenuineHabitSavingsRules()
+            listOf(cats, rots, habs, completionLogs, entries, finCats, finRules, finTx, finBudgets, finGoals, finContribs, finHabitRules)
         }
         @Suppress("UNCHECKED_CAST")
         val categoryEntities = snapshot[0] as List<HabitCategoryEntity>
@@ -63,8 +86,76 @@ class LocalBackupManager(
         val logEntities = snapshot[3] as List<HabitCompletionLogEntity>
         @Suppress("UNCHECKED_CAST")
         val entryEntities = snapshot[4] as List<HabitProgressEntryEntity>
+        @Suppress("UNCHECKED_CAST")
+        val finCatEntities = snapshot[5] as List<FinanceCategoryEntity>
+        @Suppress("UNCHECKED_CAST")
+        val finRuleEntities = snapshot[6] as List<RecurringRuleEntity>
+        @Suppress("UNCHECKED_CAST")
+        val finTxEntities = snapshot[7] as List<TransactionEntity>
+        @Suppress("UNCHECKED_CAST")
+        val finBudgetEntities = snapshot[8] as List<BudgetEntity>
+        @Suppress("UNCHECKED_CAST")
+        val finGoalEntities = snapshot[9] as List<SavingsGoalEntity>
+        @Suppress("UNCHECKED_CAST")
+        val finContribEntities = snapshot[10] as List<SavingsContributionEntity>
+        @Suppress("UNCHECKED_CAST")
+        val finHabitRuleEntities = snapshot[11] as List<HabitSavingsRuleEntity>
 
         val sentTodayIds = dedupStore.getHabitIdsSentForDate(today)
+
+        val financeBundle = BackupFinanceBundle(
+            categories = finCatEntities.map {
+                BackupFinanceCategory(it.id, it.name, it.type, it.iconKey, it.colorKey, it.sortOrder)
+            },
+            recurringRules = finRuleEntities.map {
+                BackupRecurringRule(
+                    id = it.id,
+                    type = it.type,
+                    title = it.title,
+                    amountMinor = it.amountMinor,
+                    currencyCode = it.currencyCode,
+                    categoryId = it.categoryId,
+                    paymentMethod = it.paymentMethod,
+                    frequency = it.frequency,
+                    intervalCount = it.intervalCount,
+                    startDateEpochDay = it.startDateEpochDay,
+                    nextOccurrenceEpochDay = it.nextOccurrenceEpochDay,
+                    endDateEpochDay = it.endDateEpochDay,
+                    status = it.status,
+                    createdAtEpochMillis = it.createdAtEpochMillis
+                )
+            },
+            transactions = finTxEntities.map {
+                BackupTransaction(
+                    id = it.id,
+                    type = it.type,
+                    amountMinor = it.amountMinor,
+                    currencyCode = it.currencyCode,
+                    categoryId = it.categoryId,
+                    merchant = it.merchant,
+                    note = it.note,
+                    paymentMethod = it.paymentMethod,
+                    accountLast4 = it.accountLast4,
+                    occurredDateEpochDay = it.occurredDateEpochDay,
+                    occurredAtEpochMillis = it.occurredAtEpochMillis,
+                    recurringRuleId = it.recurringRuleId,
+                    recurringOccurrenceDay = it.recurringOccurrenceDay,
+                    createdAtEpochMillis = it.createdAtEpochMillis
+                )
+            },
+            budgets = finBudgetEntities.map {
+                BackupBudget(it.id, it.yearMonth, it.categoryId, it.limitMinor, it.currencyCode, it.alertThresholdPercent)
+            },
+            savingsGoals = finGoalEntities.map {
+                BackupSavingsGoal(it.id, it.name, it.targetMinor, it.currencyCode, it.targetDateEpochDay, it.iconKey, it.colorKey, it.isArchived, it.createdAtEpochMillis)
+            },
+            savingsContributions = finContribEntities.map {
+                BackupSavingsContribution(it.id, it.goalId, it.type, it.amountMinor, it.currencyCode, it.dateEpochDay, it.note, it.sourceHabitId, it.sourceRuleId, it.status, it.createdAtEpochMillis)
+            },
+            habitSavingsRules = finHabitRuleEntities.map {
+                BackupHabitSavingsRule(it.id, it.habitId, it.goalId, it.triggerType, it.amountMinor, it.currencyCode, it.requiresConfirmation, it.isEnabled)
+            }
+        )
 
         BackupPayload(
             format = BackupPayload.FORMAT_ID,
@@ -135,6 +226,7 @@ class LocalBackupManager(
                     createdAtEpochMillis = it.createdAtEpochMillis
                 )
             },
+            finance = financeBundle,
             preferences = BackupPreferences(
                 hasPromptedExactAlarm = exactAlarmPromptStore.hasPrompted(),
                 reminderDedupEpochDay = today.toEpochDay(),
@@ -183,7 +275,16 @@ class LocalBackupManager(
         val previousHabitIds = database.habitDao().getAllHabits().map { it.id }
 
         database.withTransaction {
+            val finDao = database.financeDao()
             // Delete child tables before parent tables to satisfy foreign keys.
+            finDao.deleteAllHabitSavingsRules()
+            finDao.deleteAllSavingsContributions()
+            finDao.deleteAllSavingsGoals()
+            finDao.deleteAllBudgets()
+            finDao.deleteAllTransactions()
+            finDao.deleteAllRecurringRules()
+            finDao.deleteAllCategories()
+
             database.habitProgressEntryDao().deleteAll()
             database.habitCompletionLogDao().deleteAll()
             database.habitDao().deleteAll()
@@ -266,6 +367,90 @@ class LocalBackupManager(
                         )
                     }
                 )
+            }
+
+            val fin = payload.finance
+            if (fin != null && fin.categories.isNotEmpty()) {
+                finDao.insertCategoriesStrict(
+                    fin.categories.map {
+                        FinanceCategoryEntity(it.id, it.name, it.type, it.iconKey, it.colorKey, it.sortOrder)
+                    }
+                )
+                if (fin.recurringRules.isNotEmpty()) {
+                    finDao.insertRecurringRulesStrict(
+                        fin.recurringRules.map {
+                            RecurringRuleEntity(
+                                id = it.id,
+                                type = it.type,
+                                title = it.title,
+                                amountMinor = it.amountMinor,
+                                currencyCode = it.currencyCode,
+                                categoryId = it.categoryId,
+                                paymentMethod = it.paymentMethod,
+                                frequency = it.frequency,
+                                intervalCount = it.intervalCount,
+                                startDateEpochDay = it.startDateEpochDay,
+                                nextOccurrenceEpochDay = it.nextOccurrenceEpochDay,
+                                endDateEpochDay = it.endDateEpochDay,
+                                status = it.status,
+                                createdAtEpochMillis = it.createdAtEpochMillis
+                            )
+                        }
+                    )
+                }
+                if (fin.transactions.isNotEmpty()) {
+                    finDao.insertTransactionsStrict(
+                        fin.transactions.map {
+                            TransactionEntity(
+                                id = it.id,
+                                type = it.type,
+                                amountMinor = it.amountMinor,
+                                currencyCode = it.currencyCode,
+                                categoryId = it.categoryId,
+                                merchant = it.merchant,
+                                note = it.note,
+                                paymentMethod = it.paymentMethod,
+                                accountLast4 = it.accountLast4,
+                                occurredDateEpochDay = it.occurredDateEpochDay,
+                                occurredAtEpochMillis = it.occurredAtEpochMillis,
+                                recurringRuleId = it.recurringRuleId,
+                                recurringOccurrenceDay = it.recurringOccurrenceDay,
+                                createdAtEpochMillis = it.createdAtEpochMillis
+                            )
+                        }
+                    )
+                }
+                if (fin.budgets.isNotEmpty()) {
+                    finDao.insertBudgetsStrict(
+                        fin.budgets.map {
+                            BudgetEntity(it.id, it.yearMonth, it.categoryId, it.limitMinor, it.currencyCode, it.alertThresholdPercent)
+                        }
+                    )
+                }
+                if (fin.savingsGoals.isNotEmpty()) {
+                    finDao.insertSavingsGoalsStrict(
+                        fin.savingsGoals.map {
+                            SavingsGoalEntity(it.id, it.name, it.targetMinor, it.currencyCode, it.targetDateEpochDay, it.iconKey, it.colorKey, it.isArchived, it.createdAtEpochMillis)
+                        }
+                    )
+                }
+                if (fin.savingsContributions.isNotEmpty()) {
+                    finDao.insertSavingsContributionsStrict(
+                        fin.savingsContributions.map {
+                            SavingsContributionEntity(it.id, it.goalId, it.type, it.amountMinor, it.currencyCode, it.dateEpochDay, it.note, it.sourceHabitId, it.sourceRuleId, it.status, it.createdAtEpochMillis)
+                        }
+                    )
+                }
+                if (fin.habitSavingsRules.isNotEmpty()) {
+                    finDao.insertHabitSavingsRulesStrict(
+                        fin.habitSavingsRules.map {
+                            HabitSavingsRuleEntity(it.id, it.habitId, it.goalId, it.triggerType, it.amountMinor, it.currencyCode, it.requiresConfirmation, it.isEnabled)
+                        }
+                    )
+                }
+            } else {
+                // Legacy v3–v6 backup without finance data: re-seed default categories so Money Vault works immediately.
+                finDao.insertCategoriesIgnore(HabitVaultDatabase.DEFAULT_FINANCE_CATEGORIES)
             }
         }
 

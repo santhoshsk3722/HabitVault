@@ -230,3 +230,19 @@ UI transitions across Dashboard, Habits, Planner, Analytics, and the Habit Edito
 - **Central Motion Engine (`MotionSpec.kt` / `MotionConfig`):** Propagated via `LocalMotionConfig` and `LocalAppearancePreferences` through `HabitVaultTheme` to Navigation, Dashboard, Habits, Planner, Analytics, Weekly Review, AI Assistant, and Settings. Android's system reduced-motion setting (`ANIMATOR_DURATION_SCALE == 0`) always overrides app motion preferences.
 - **Design Tokens (`DesignTokens.kt`):** Shared `HvSpacing`, `HvRadius`, and `HvElevation` tokens.
 - **Safety:** Zero database schema migration (remains Room **v6**), zero backup format changes, zero signing/applicationId changes.
+
+## Navy Bento Redesign & Offline Finance Module (v0.34)
+
+- **Navy Bento Visual System:**
+  - Deep navy dark surfaces (`#0D0F14` background, `#131722` cards, subtle glass borders), crisp light mode (`#F4F6FB`), Indigo/Purple/Teal/Emerald/Coral/Amber semantic accents, and bundled offline **Plus Jakarta Sans** TTF weights (`res/font/`).
+  - Default theme mode is Dark (user-configurable under `Settings → Appearance & Motion`).
+  - Pure Jetpack Compose `Canvas` charts (`FinanceDonutChart`, `IncomeExpenseBarChart`) with zero third-party chart libraries.
+- **Updated 5-Tab Bottom Navigation:** `Home` | `Habits` (with `Today | Routines` top segmented toggle preserving the full Routine Planner) | `Money` | `Analytics` (`Habits | Money | Combined`) | `Settings`.
+- **Offline-First Money Vault (Room v6 → v7, `MIGRATION_6_7`):**
+  - Exact `Long` minor-unit (paise) storage with `"INR"` default and `currency_code` column ready for future currencies.
+  - Seeded Expense & Income categories (`finance_categories`), Transactions (`INCOME`, `EXPENSE`, `REFUND`, `TRANSFER`), Monthly Overall & Category Budgets with alert thresholds, Recurring Rules (`DAILY`, `WEEKLY`, `MONTHLY`, `YEARLY` with Feb/month-end clamping and duplicate-safe generation), Savings Goals & Contributions/Withdrawals, and Habit-Linked Savings Rules (confirmation-first by default with optional auto-credit per rule).
+  - Double-counting rules: `TRANSFER` excluded from income/expense/budgets; `REFUND` nets against category spending.
+- **Backup v7 & Demo Mode Extension:**
+  - Exports/restores finance tables transactionally alongside habits, routines, and logs; strictly excludes `is_demo = 1` finance rows. Legacy v3–v6 backups without finance data still restore cleanly and re-seed default finance categories.
+  - Demo Mode loads 30 days of isolated INR finance history, budgets, recurring rules, savings goals, and habit-linked rewards (cleanly removable without touching personal records).
+- **Roadmap (v0.35):** Reliable SMS & bank-app `NotificationListenerService` transaction detection (OTP filtering, cross-source deduplication, candidate approval queue, Samsung battery guide) is intentionally planned for v0.35.

@@ -59,26 +59,24 @@ import com.habitvault.app.presentation.theme.OnSurfaceVariantDark
 import com.habitvault.app.presentation.theme.OnSurfaceVariantLight
 import com.habitvault.app.presentation.theme.SurfaceDark
 import com.habitvault.app.presentation.theme.SurfaceLight
+import androidx.compose.ui.graphics.Color
+import com.habitvault.app.presentation.theme.HvIndigo
+import com.habitvault.app.presentation.theme.IndigoContainerDark
+import com.habitvault.app.presentation.theme.IndigoContainerLight
+import com.habitvault.app.presentation.theme.IndigoOnContainerDark
+import com.habitvault.app.presentation.theme.IndigoOnContainerLight
 import com.habitvault.app.presentation.theme.SurfaceVariantDark
 import com.habitvault.app.presentation.theme.SurfaceVariantLight
-import com.habitvault.app.presentation.theme.TealOnPrimaryContainerDark
-import com.habitvault.app.presentation.theme.TealOnPrimaryContainerLight
-import com.habitvault.app.presentation.theme.TealOnPrimaryDark
-import com.habitvault.app.presentation.theme.TealOnPrimaryLight
-import com.habitvault.app.presentation.theme.TealPrimaryContainerDark
-import com.habitvault.app.presentation.theme.TealPrimaryContainerLight
-import com.habitvault.app.presentation.theme.TealPrimaryDark
-import com.habitvault.app.presentation.theme.TealPrimaryLight
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val HabitVaultWidgetColorProviders = ColorProviders(
     light = lightColorScheme(
-        primary = TealPrimaryLight,
-        onPrimary = TealOnPrimaryLight,
-        primaryContainer = TealPrimaryContainerLight,
-        onPrimaryContainer = TealOnPrimaryContainerLight,
+        primary = HvIndigo,
+        onPrimary = Color.White,
+        primaryContainer = IndigoContainerLight,
+        onPrimaryContainer = IndigoOnContainerLight,
         background = BackgroundLight,
         onBackground = OnBackgroundLight,
         surface = SurfaceLight,
@@ -87,10 +85,10 @@ private val HabitVaultWidgetColorProviders = ColorProviders(
         onSurfaceVariant = OnSurfaceVariantLight
     ),
     dark = darkColorScheme(
-        primary = TealPrimaryDark,
-        onPrimary = TealOnPrimaryDark,
-        primaryContainer = TealPrimaryContainerDark,
-        onPrimaryContainer = TealOnPrimaryContainerDark,
+        primary = HvIndigo,
+        onPrimary = Color.White,
+        primaryContainer = IndigoContainerDark,
+        onPrimaryContainer = IndigoOnContainerDark,
         background = BackgroundDark,
         onBackground = OnBackgroundDark,
         surface = SurfaceDark,

@@ -17,12 +17,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import java.time.YearMonth
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,8 +41,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.habitvault.app.core.di.AppContainer
+import com.habitvault.app.domain.finance.FinanceAnalyticsCalculator
+import com.habitvault.app.domain.finance.FinanceOverview
+import com.habitvault.app.domain.finance.TransactionType
 import com.habitvault.app.presentation.common.LocalMotionConfig
 import com.habitvault.app.presentation.common.MotionSpec
+import com.habitvault.app.presentation.money.MoneyVaultScreen
+import com.habitvault.app.presentation.money.MoneyVaultViewModel
 import com.habitvault.app.presentation.settings.AppearanceSettingsScreen
 import com.habitvault.app.presentation.ai.AiAssistantScreen
 import com.habitvault.app.presentation.ai.AiAssistantViewModel
@@ -96,6 +106,33 @@ fun HabitVaultNavHost(
         currentDestination?.hierarchy?.any { it.route == destination.route } == true
     }
     val motion = LocalMotionConfig.current
+    var pendingQuickAddType by remember { mutableStateOf<TransactionType?>(null) }
+
+    val financeOverviewFlow = remember(appContainer) {
+        val fin = appContainer.financeRepository
+        combine(
+            combine(
+                fin.observeCategories(),
+                fin.observeTransactions(),
+                fin.observeBudgets()
+            ) { c, t, b -> Triple(c, t, b) },
+            combine(
+                fin.observeSavingsGoals(),
+                fin.observeSavingsContributions(),
+                appContainer.currentDateProvider.currentDate
+            ) { g, sc, today -> Triple(g, sc, today) }
+        ) { (cats, tx, budgets), (goals, contribs, today) ->
+            FinanceAnalyticsCalculator.buildOverview(
+                anchorMonth = YearMonth.from(today),
+                transactions = tx,
+                categories = cats,
+                budgets = budgets,
+                goals = goals,
+                contributions = contribs
+            )
+        }
+    }
+    val financeOverview by financeOverviewFlow.collectAsStateWithLifecycle(initialValue = null)
 
     Scaffold(
         modifier = modifier,
@@ -206,64 +243,68 @@ fun HabitVaultNavHost(
                     onUpdateProgressEntry = viewModel::updateProgressEntry,
                     onDeleteProgressEntry = viewModel::deleteProgressEntry,
                     onOpenAiAssistant = { navController.navigate(AI_ASSISTANT_ROUTE) },
-                    onOpenWeeklyReview = { navController.navigate(WEEKLY_REVIEW_ROUTE) }
+                    onOpenWeeklyReview = { navController.navigate(WEEKLY_REVIEW_ROUTE) },
+                    financeOverview = financeOverview,
+                    onOpenMoney = {
+                        navController.navigate(HabitVaultDestination.MONEY.route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onQuickAddExpense = {
+                        pendingQuickAddType = TransactionType.EXPENSE
+                        navController.navigate(HabitVaultDestination.MONEY.route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onQuickAddIncome = {
+                        pendingQuickAddType = TransactionType.INCOME
+                        navController.navigate(HabitVaultDestination.MONEY.route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
                 )
             }
 
-            composable(HabitVaultDestination.PLANNER.route) {
-                val viewModel: PlannerViewModel = viewModel(
-                    factory = PlannerViewModel.Factory(
-                        observeDailyPlannerUseCase = appContainer.observeDailyPlannerUseCase,
-                        currentDateProvider = appContainer.currentDateProvider,
-                        saveRoutineUseCase = appContainer.saveRoutineUseCase,
-                        deleteRoutineUseCase = appContainer.deleteRoutineUseCase,
-                        reorderRoutinesUseCase = appContainer.reorderRoutinesUseCase,
-                        assignHabitToRoutineUseCase = appContainer.assignHabitToRoutineUseCase,
-                        reorderHabitsInRoutineUseCase = appContainer.reorderHabitsInRoutineUseCase,
-                        completeRoutineUseCase = appContainer.completeRoutineUseCase,
-                        toggleHabitCompletionUseCase = appContainer.toggleHabitCompletionUseCase,
-                        addProgressEntryUseCase = appContainer.addProgressEntryUseCase,
-                        updateProgressEntryUseCase = appContainer.updateProgressEntryUseCase,
-                        deleteProgressEntryUseCase = appContainer.deleteProgressEntryUseCase
+            composable(HabitVaultDestination.MONEY.route) {
+                val moneyVm: MoneyVaultViewModel = viewModel(
+                    factory = MoneyVaultViewModel.Factory(
+                        financeRepository = appContainer.financeRepository,
+                        habitRepository = appContainer.habitRepository,
+                        currentDateProvider = appContainer.currentDateProvider
                     )
                 )
-                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-                PlannerScreen(
-                    uiState = uiState,
-                    onAddRoutine = viewModel::openCreateRoutineDialog,
-                    onEditRoutine = viewModel::openEditRoutineDialog,
-                    onRequestDeleteRoutine = viewModel::requestDeleteRoutine,
-                    onConfirmDeleteRoutine = viewModel::confirmDeleteRoutine,
-                    onDismissDeleteDialog = viewModel::dismissDeleteDialog,
-                    onOpenTemplates = viewModel::openTemplatePicker,
-                    onDismissTemplates = viewModel::dismissTemplatePicker,
-                    onSelectTemplate = viewModel::selectTemplate,
-                    onDialogNameChange = viewModel::onDialogNameChange,
-                    onDialogDescriptionChange = viewModel::onDialogDescriptionChange,
-                    onDialogIconSelected = viewModel::onDialogIconSelected,
-                    onDialogColorSelected = viewModel::onDialogColorSelected,
-                    onDialogStartTimeChange = viewModel::onDialogStartTimeChange,
-                    onDialogEndTimeChange = viewModel::onDialogEndTimeChange,
-                    onSaveRoutine = viewModel::saveRoutine,
-                    onDismissEditorDialog = viewModel::dismissEditorDialog,
-                    onMoveRoutineUp = viewModel::moveRoutineUp,
-                    onMoveRoutineDown = viewModel::moveRoutineDown,
-                    onMoveHabitUp = viewModel::moveHabitUp,
-                    onMoveHabitDown = viewModel::moveHabitDown,
-                    onRequestMoveHabit = viewModel::requestMoveHabitToRoutine,
-                    onAssignHabitToRoutine = viewModel::assignHabitToRoutine,
-                    onDismissMoveHabitDialog = viewModel::dismissMoveHabitDialog,
-                    onToggleHabit = viewModel::toggleHabitCompletion,
-                    onEditHabit = { habitId -> navController.navigate(habitEditorRoute(habitId)) },
-                    onRequestCompleteRoutine = viewModel::requestCompleteRoutine,
-                    onConfirmCompleteRoutine = viewModel::confirmCompleteRoutine,
-                    onDismissCompleteRoutineDialog = viewModel::dismissCompleteRoutineDialog,
-                    onFeedbackShown = viewModel::consumeFeedback,
-                    onOpenProgressDialog = viewModel::openProgressDialog,
-                    onDismissProgressDialog = viewModel::dismissProgressDialog,
-                    onAddProgressEntry = viewModel::addProgressEntry,
-                    onUpdateProgressEntry = viewModel::updateProgressEntry,
-                    onDeleteProgressEntry = viewModel::deleteProgressEntry
+                val moneyState by moneyVm.uiState.collectAsStateWithLifecycle()
+                MoneyVaultScreen(
+                    uiState = moneyState,
+                    initialQuickAddType = pendingQuickAddType,
+                    onQuickAddHandled = { pendingQuickAddType = null },
+                    onSelectTab = moneyVm::selectTab,
+                    onPreviousMonth = moneyVm::previousMonth,
+                    onNextMonth = moneyVm::nextMonth,
+                    onSearchChange = moneyVm::onSearchChange,
+                    onSelectTypeFilter = moneyVm::selectTypeFilter,
+                    onSaveTransaction = moneyVm::saveTransaction,
+                    onDeleteTransaction = moneyVm::deleteTransaction,
+                    onSaveBudget = moneyVm::saveBudget,
+                    onDeleteBudget = moneyVm::deleteBudget,
+                    onCreateRecurring = moneyVm::createRecurringRule,
+                    onSetRecurringStatus = moneyVm::setRecurringStatus,
+                    onDeleteRecurring = moneyVm::deleteRecurringRule,
+                    onCreateGoal = moneyVm::createSavingsGoal,
+                    onAddContribution = moneyVm::addContribution,
+                    onDeleteGoal = moneyVm::deleteSavingsGoal,
+                    onConfirmReward = moneyVm::confirmReward,
+                    onDismissReward = moneyVm::dismissReward,
+                    onCreateHabitRule = moneyVm::createHabitSavingsRule,
+                    onToggleHabitRule = moneyVm::toggleHabitSavingsRule,
+                    onDeleteHabitRule = moneyVm::deleteHabitSavingsRule,
+                    onFeedbackShown = moneyVm::consumeFeedback
                 )
             }
 
@@ -304,7 +345,63 @@ fun HabitVaultNavHost(
                     onDismissProgressDialog = viewModel::dismissProgressDialog,
                     onAddProgressEntry = viewModel::addProgressEntry,
                     onUpdateProgressEntry = viewModel::updateProgressEntry,
-                    onDeleteProgressEntry = viewModel::deleteProgressEntry
+                    onDeleteProgressEntry = viewModel::deleteProgressEntry,
+                    routinesContent = {
+                        val plannerVm: PlannerViewModel = viewModel(
+                            factory = PlannerViewModel.Factory(
+                                observeDailyPlannerUseCase = appContainer.observeDailyPlannerUseCase,
+                                currentDateProvider = appContainer.currentDateProvider,
+                                saveRoutineUseCase = appContainer.saveRoutineUseCase,
+                                deleteRoutineUseCase = appContainer.deleteRoutineUseCase,
+                                reorderRoutinesUseCase = appContainer.reorderRoutinesUseCase,
+                                assignHabitToRoutineUseCase = appContainer.assignHabitToRoutineUseCase,
+                                reorderHabitsInRoutineUseCase = appContainer.reorderHabitsInRoutineUseCase,
+                                completeRoutineUseCase = appContainer.completeRoutineUseCase,
+                                toggleHabitCompletionUseCase = appContainer.toggleHabitCompletionUseCase,
+                                addProgressEntryUseCase = appContainer.addProgressEntryUseCase,
+                                updateProgressEntryUseCase = appContainer.updateProgressEntryUseCase,
+                                deleteProgressEntryUseCase = appContainer.deleteProgressEntryUseCase
+                            )
+                        )
+                        val plannerState by plannerVm.uiState.collectAsStateWithLifecycle()
+                        PlannerScreen(
+                            uiState = plannerState,
+                            onAddRoutine = plannerVm::openCreateRoutineDialog,
+                            onEditRoutine = plannerVm::openEditRoutineDialog,
+                            onRequestDeleteRoutine = plannerVm::requestDeleteRoutine,
+                            onConfirmDeleteRoutine = plannerVm::confirmDeleteRoutine,
+                            onDismissDeleteDialog = plannerVm::dismissDeleteDialog,
+                            onOpenTemplates = plannerVm::openTemplatePicker,
+                            onDismissTemplates = plannerVm::dismissTemplatePicker,
+                            onSelectTemplate = plannerVm::selectTemplate,
+                            onDialogNameChange = plannerVm::onDialogNameChange,
+                            onDialogDescriptionChange = plannerVm::onDialogDescriptionChange,
+                            onDialogIconSelected = plannerVm::onDialogIconSelected,
+                            onDialogColorSelected = plannerVm::onDialogColorSelected,
+                            onDialogStartTimeChange = plannerVm::onDialogStartTimeChange,
+                            onDialogEndTimeChange = plannerVm::onDialogEndTimeChange,
+                            onSaveRoutine = plannerVm::saveRoutine,
+                            onDismissEditorDialog = plannerVm::dismissEditorDialog,
+                            onMoveRoutineUp = plannerVm::moveRoutineUp,
+                            onMoveRoutineDown = plannerVm::moveRoutineDown,
+                            onMoveHabitUp = plannerVm::moveHabitUp,
+                            onMoveHabitDown = plannerVm::moveHabitDown,
+                            onRequestMoveHabit = plannerVm::requestMoveHabitToRoutine,
+                            onAssignHabitToRoutine = plannerVm::assignHabitToRoutine,
+                            onDismissMoveHabitDialog = plannerVm::dismissMoveHabitDialog,
+                            onToggleHabit = plannerVm::toggleHabitCompletion,
+                            onEditHabit = { habitId -> navController.navigate(habitEditorRoute(habitId)) },
+                            onRequestCompleteRoutine = plannerVm::requestCompleteRoutine,
+                            onConfirmCompleteRoutine = plannerVm::confirmCompleteRoutine,
+                            onDismissCompleteRoutineDialog = plannerVm::dismissCompleteRoutineDialog,
+                            onFeedbackShown = plannerVm::consumeFeedback,
+                            onOpenProgressDialog = plannerVm::openProgressDialog,
+                            onDismissProgressDialog = plannerVm::dismissProgressDialog,
+                            onAddProgressEntry = plannerVm::addProgressEntry,
+                            onUpdateProgressEntry = plannerVm::updateProgressEntry,
+                            onDeleteProgressEntry = plannerVm::deleteProgressEntry
+                        )
+                    }
                 )
             }
 
@@ -326,7 +423,8 @@ fun HabitVaultNavHost(
                     onPreviousHeatmapMonth = viewModel::selectPreviousHeatmapMonth,
                     onNextHeatmapMonth = viewModel::selectNextHeatmapMonth,
                     onSelectCalendarDate = viewModel::selectCalendarDate,
-                    onUnarchiveHabit = viewModel::unarchiveHabit
+                    onUnarchiveHabit = viewModel::unarchiveHabit,
+                    financeOverview = financeOverview
                 )
             }
 

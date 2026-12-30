@@ -1,0 +1,371 @@
+package com.habitvault.app.presentation.money
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.habitvault.app.domain.finance.BudgetDraft
+import com.habitvault.app.domain.finance.ContributionStatus
+import com.habitvault.app.domain.finance.FinanceAnalyticsCalculator
+import com.habitvault.app.domain.finance.FinanceCategoryType
+import com.habitvault.app.domain.finance.FinanceRepository
+import com.habitvault.app.domain.finance.FinanceTransactionDraft
+import com.habitvault.app.domain.finance.HabitSavingsRuleDraft
+import com.habitvault.app.domain.finance.HabitSavingsTriggerType
+import com.habitvault.app.domain.finance.RecurringFrequency
+import com.habitvault.app.domain.finance.RecurringRuleDraft
+import com.habitvault.app.domain.finance.RecurringStatus
+import com.habitvault.app.domain.finance.SavingsContributionType
+import com.habitvault.app.domain.finance.SavingsGoalDraft
+import com.habitvault.app.domain.finance.TransactionType
+import com.habitvault.app.domain.repository.HabitRepository
+import com.habitvault.app.domain.time.CurrentDateProvider
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.YearMonth
+
+class MoneyVaultViewModel(
+    private val financeRepository: FinanceRepository,
+    private val habitRepository: HabitRepository,
+    private val currentDateProvider: CurrentDateProvider
+) : ViewModel() {
+
+    private val selectedMonthFlow = MutableStateFlow(YearMonth.from(currentDateProvider.currentDate.value))
+    private val selectedTabFlow = MutableStateFlow(MoneyVaultTab.TRANSACTIONS)
+    private val searchQueryFlow = MutableStateFlow("")
+    private val typeFilterFlow = MutableStateFlow<TransactionType?>(null)
+    private val feedbackFlow = MutableStateFlow<String?>(null)
+
+    init {
+        viewModelScope.launch {
+            runCatching {
+                financeRepository.processDueRecurringRules(currentDateProvider.currentDate.value)
+            }
+        }
+    }
+
+    private data class FinanceStreams(
+        val categories: List<com.habitvault.app.domain.finance.FinanceCategory>,
+        val transactions: List<com.habitvault.app.domain.finance.FinanceTransaction>,
+        val budgets: List<com.habitvault.app.domain.finance.Budget>,
+        val recurringRules: List<com.habitvault.app.domain.finance.RecurringRule>,
+        val goals: List<com.habitvault.app.domain.finance.SavingsGoal>,
+        val contributions: List<com.habitvault.app.domain.finance.SavingsContribution>,
+        val habitRules: List<com.habitvault.app.domain.finance.HabitSavingsRule>,
+        val habits: List<com.habitvault.app.domain.model.Habit>
+    )
+
+    private val streamsFlow = combine(
+        combine(
+            financeRepository.observeCategories(),
+            financeRepository.observeTransactions(),
+            financeRepository.observeBudgets(),
+            financeRepository.observeRecurringRules()
+        ) { cats, tx, budgets, rec -> listOf(cats, tx, budgets, rec) },
+        combine(
+            financeRepository.observeSavingsGoals(),
+            financeRepository.observeSavingsContributions(),
+            financeRepository.observeHabitSavingsRules(),
+            habitRepository.observeActiveHabits()
+        ) { goals, contribs, hRules, habits -> listOf(goals, contribs, hRules, habits) }
+    ) { first, second ->
+        @Suppress("UNCHECKED_CAST")
+        FinanceStreams(
+            categories = first[0] as List<com.habitvault.app.domain.finance.FinanceCategory>,
+            transactions = first[1] as List<com.habitvault.app.domain.finance.FinanceTransaction>,
+            budgets = first[2] as List<com.habitvault.app.domain.finance.Budget>,
+            recurringRules = first[3] as List<com.habitvault.app.domain.finance.RecurringRule>,
+            goals = second[0] as List<com.habitvault.app.domain.finance.SavingsGoal>,
+            contributions = second[1] as List<com.habitvault.app.domain.finance.SavingsContribution>,
+            habitRules = second[2] as List<com.habitvault.app.domain.finance.HabitSavingsRule>,
+            habits = second[3] as List<com.habitvault.app.domain.model.Habit>
+        )
+    }
+
+    val uiState: StateFlow<MoneyVaultUiState> = combine(
+        streamsFlow,
+        selectedMonthFlow,
+        selectedTabFlow,
+        combine(searchQueryFlow, typeFilterFlow, feedbackFlow) { q, t, f -> Triple(q, t, f) }
+    ) { data, month, tab, (query, typeFilter, feedback) ->
+        val catNames = data.categories.associate { it.id to it.name }
+        val q = query.trim().lowercase()
+        val monthTx = data.transactions.filter { YearMonth.from(it.occurredDate) == month }
+        val filtered = monthTx.filter { tx ->
+            val typeOk = typeFilter == null || tx.type == typeFilter
+            val queryOk = q.isEmpty() ||
+                tx.merchant.lowercase().contains(q) ||
+                tx.note.lowercase().contains(q) ||
+                tx.paymentMethod.lowercase().contains(q) ||
+                (tx.categoryId?.let { catNames[it]?.lowercase()?.contains(q) } == true)
+            typeOk && queryOk
+        }
+        val overview = FinanceAnalyticsCalculator.buildOverview(
+            anchorMonth = month,
+            transactions = data.transactions,
+            categories = data.categories,
+            budgets = data.budgets,
+            goals = data.goals,
+            contributions = data.contributions
+        )
+        val pendingRewards = data.contributions.filter { it.status == ContributionStatus.PENDING }
+
+        MoneyVaultUiState(
+            isLoading = false,
+            selectedMonth = month,
+            selectedTab = tab,
+            searchQuery = query,
+            selectedTypeFilter = typeFilter,
+            categories = data.categories,
+            transactions = monthTx,
+            filteredTransactions = filtered,
+            recurringRules = data.recurringRules,
+            savingsGoals = data.goals,
+            pendingRewards = pendingRewards,
+            habitSavingsRules = data.habitRules,
+            habits = data.habits,
+            overview = overview,
+            feedbackMessage = feedback
+        )
+    }
+        .catch { e ->
+            emit(MoneyVaultUiState(isLoading = false, errorMessage = e.message ?: "Unable to load Money Vault."))
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = MoneyVaultUiState(isLoading = true)
+        )
+
+    fun selectTab(tab: MoneyVaultTab) {
+        selectedTabFlow.value = tab
+    }
+
+    fun previousMonth() {
+        selectedMonthFlow.value = selectedMonthFlow.value.minusMonths(1)
+    }
+
+    fun nextMonth() {
+        selectedMonthFlow.value = selectedMonthFlow.value.plusMonths(1)
+    }
+
+    fun onSearchChange(value: String) {
+        searchQueryFlow.value = value
+    }
+
+    fun selectTypeFilter(type: TransactionType?) {
+        typeFilterFlow.value = if (typeFilterFlow.value == type) null else type
+    }
+
+    fun consumeFeedback() {
+        feedbackFlow.value = null
+    }
+
+    fun saveTransaction(
+        editingId: Long?,
+        type: TransactionType,
+        amountMinor: Long,
+        categoryId: Long?,
+        merchant: String,
+        note: String,
+        paymentMethod: String,
+        occurredDate: LocalDate
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                val draft = FinanceTransactionDraft(
+                    type = type,
+                    amountMinor = amountMinor,
+                    categoryId = categoryId,
+                    merchant = merchant,
+                    note = note,
+                    paymentMethod = paymentMethod,
+                    occurredDate = occurredDate
+                )
+                if (editingId != null) {
+                    financeRepository.updateTransaction(editingId, draft)
+                    "Transaction updated."
+                } else {
+                    financeRepository.createTransaction(draft)
+                    "${type.label} saved."
+                }
+            }.onSuccess { feedbackFlow.value = it }
+                .onFailure { feedbackFlow.value = it.message ?: "Unable to save transaction." }
+        }
+    }
+
+    fun deleteTransaction(id: Long) {
+        viewModelScope.launch {
+            runCatching { financeRepository.deleteTransaction(id) }
+                .onSuccess { feedbackFlow.value = "Transaction deleted." }
+        }
+    }
+
+    fun saveBudget(categoryId: Long?, limitMinor: Long, alertThresholdPercent: Int) {
+        viewModelScope.launch {
+            runCatching {
+                financeRepository.upsertBudget(
+                    BudgetDraft(
+                        yearMonth = selectedMonthFlow.value,
+                        categoryId = categoryId,
+                        limitMinor = limitMinor,
+                        alertThresholdPercent = alertThresholdPercent
+                    )
+                )
+            }.onSuccess { feedbackFlow.value = "Budget saved." }
+                .onFailure { feedbackFlow.value = it.message ?: "Unable to save budget." }
+        }
+    }
+
+    fun deleteBudget(id: Long) {
+        viewModelScope.launch {
+            runCatching { financeRepository.deleteBudget(id) }
+                .onSuccess { feedbackFlow.value = "Budget removed." }
+        }
+    }
+
+    fun createRecurringRule(
+        type: FinanceCategoryType,
+        title: String,
+        amountMinor: Long,
+        categoryId: Long,
+        paymentMethod: String,
+        frequency: RecurringFrequency,
+        startDate: LocalDate
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                financeRepository.createRecurringRule(
+                    RecurringRuleDraft(
+                        type = type,
+                        title = title,
+                        amountMinor = amountMinor,
+                        categoryId = categoryId,
+                        paymentMethod = paymentMethod,
+                        frequency = frequency,
+                        startDate = startDate
+                    )
+                )
+                financeRepository.processDueRecurringRules(currentDateProvider.currentDate.value)
+            }.onSuccess { feedbackFlow.value = "Recurring rule created." }
+                .onFailure { feedbackFlow.value = it.message ?: "Unable to create rule." }
+        }
+    }
+
+    fun setRecurringStatus(id: Long, status: RecurringStatus) {
+        viewModelScope.launch {
+            runCatching { financeRepository.updateRecurringRuleStatus(id, status) }
+                .onSuccess { feedbackFlow.value = "Recurring rule ${status.label.lowercase()}." }
+        }
+    }
+
+    fun deleteRecurringRule(id: Long) {
+        viewModelScope.launch {
+            runCatching { financeRepository.deleteRecurringRule(id) }
+                .onSuccess { feedbackFlow.value = "Recurring rule deleted." }
+        }
+    }
+
+    fun createSavingsGoal(name: String, targetMinor: Long, targetDate: LocalDate?) {
+        viewModelScope.launch {
+            runCatching {
+                financeRepository.createSavingsGoal(
+                    SavingsGoalDraft(name = name, targetMinor = targetMinor, targetDate = targetDate)
+                )
+            }.onSuccess { feedbackFlow.value = "Savings goal created." }
+                .onFailure { feedbackFlow.value = it.message ?: "Unable to create goal." }
+        }
+    }
+
+    fun addContribution(goalId: Long, type: SavingsContributionType, amountMinor: Long, note: String) {
+        viewModelScope.launch {
+            runCatching {
+                financeRepository.addManualContribution(
+                    goalId = goalId,
+                    type = type,
+                    amountMinor = amountMinor,
+                    date = currentDateProvider.currentDate.value,
+                    note = note
+                )
+            }.onSuccess {
+                feedbackFlow.value = if (type == SavingsContributionType.WITHDRAWAL) "Withdrawal recorded." else "Added to goal."
+            }.onFailure { feedbackFlow.value = it.message ?: "Unable to update goal." }
+        }
+    }
+
+    fun deleteSavingsGoal(id: Long) {
+        viewModelScope.launch {
+            runCatching { financeRepository.deleteSavingsGoal(id) }
+                .onSuccess { feedbackFlow.value = "Savings goal deleted." }
+        }
+    }
+
+    fun confirmReward(contributionId: Long) {
+        viewModelScope.launch {
+            runCatching { financeRepository.confirmPendingReward(contributionId) }
+                .onSuccess { feedbackFlow.value = "Habit reward confirmed and added to savings." }
+        }
+    }
+
+    fun dismissReward(contributionId: Long) {
+        viewModelScope.launch {
+            runCatching { financeRepository.dismissPendingReward(contributionId) }
+                .onSuccess { feedbackFlow.value = "Pending reward dismissed." }
+        }
+    }
+
+    fun createHabitSavingsRule(
+        habitId: Long,
+        goalId: Long,
+        triggerType: HabitSavingsTriggerType,
+        amountMinor: Long,
+        requiresConfirmation: Boolean
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                financeRepository.createHabitSavingsRule(
+                    HabitSavingsRuleDraft(
+                        habitId = habitId,
+                        goalId = goalId,
+                        triggerType = triggerType,
+                        amountMinor = amountMinor,
+                        requiresConfirmation = requiresConfirmation
+                    )
+                )
+            }.onSuccess { feedbackFlow.value = "Habit-savings rule created." }
+                .onFailure { feedbackFlow.value = it.message ?: "Unable to create habit rule." }
+        }
+    }
+
+    fun toggleHabitSavingsRule(id: Long, enabled: Boolean) {
+        viewModelScope.launch {
+            runCatching { financeRepository.setHabitSavingsRuleEnabled(id, enabled) }
+        }
+    }
+
+    fun deleteHabitSavingsRule(id: Long) {
+        viewModelScope.launch {
+            runCatching { financeRepository.deleteHabitSavingsRule(id) }
+                .onSuccess { feedbackFlow.value = "Habit-savings rule removed." }
+        }
+    }
+
+    class Factory(
+        private val financeRepository: FinanceRepository,
+        private val habitRepository: HabitRepository,
+        private val currentDateProvider: CurrentDateProvider
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            if (modelClass.isAssignableFrom(MoneyVaultViewModel::class.java)) {
+                return MoneyVaultViewModel(financeRepository, habitRepository, currentDateProvider) as T
+            }
+            throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
+        }
+    }
+}
