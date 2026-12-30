@@ -63,11 +63,11 @@ fun AnimatedProgressRing(
     subtitle: String? = null,
     modifier: Modifier = Modifier
 ) {
-    val reducedMotion = rememberReducedMotion()
+    val motion = LocalMotionConfig.current
     val target = progressFraction.coerceIn(0f, 1f)
     val animatedSweep by animateFloatAsState(
         targetValue = target,
-        animationSpec = if (reducedMotion) MotionSpec.standardTween(0) else MotionSpec.progressTween(),
+        animationSpec = motion.progressTween(),
         label = "progressRingSweep"
     )
     val a11yText = if (percent != null) "$percent percent complete" else "No scheduled target"
@@ -147,20 +147,21 @@ fun DailyProgressHero(
     completionPercent: Int,
     modifier: Modifier = Modifier
 ) {
+    val motion = LocalMotionConfig.current
     val remaining = (scheduledCount - completedCount).coerceAtLeast(0)
     val allDone = scheduledCount > 0 && remaining == 0
     val accent by animateColorAsState(
-        targetValue = if (allDone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary,
-        animationSpec = MotionSpec.standardTween(),
+        targetValue = MaterialTheme.colorScheme.primary,
+        animationSpec = motion.standardTween(),
         label = "heroAccent"
     )
     val containerColor by animateColorAsState(
         targetValue = if (allDone) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f)
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh
         },
-        animationSpec = MotionSpec.standardTween(),
+        animationSpec = motion.standardTween(),
         label = "heroContainer"
     )
 
@@ -237,9 +238,9 @@ fun DailyProgressHero(
             }
 
             AnimatedVisibility(
-                visible = allDone,
-                enter = fadeIn(MotionSpec.standardTween()) + expandVertically(MotionSpec.softSpring()),
-                exit = fadeOut(MotionSpec.standardTween(MotionSpec.FAST_MS)) + shrinkVertically()
+                visible = allDone && motion.celebrationsEnabled,
+                enter = fadeIn(motion.standardTween()) + expandVertically(motion.snappySpring()),
+                exit = fadeOut(motion.standardTween(MotionSpec.FAST_MS)) + shrinkVertically()
             ) {
                 Row(
                     modifier = Modifier

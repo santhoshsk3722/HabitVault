@@ -83,6 +83,7 @@ import com.habitvault.app.presentation.common.AnimatedPercentText
 import com.habitvault.app.presentation.common.AnimatedProgressRing
 import com.habitvault.app.presentation.common.CompletionToggleButton
 import com.habitvault.app.presentation.common.HabitIconBadge
+import com.habitvault.app.presentation.common.LocalMotionConfig
 import com.habitvault.app.presentation.common.MeasurableProgressInline
 import com.habitvault.app.presentation.common.ModernEmptyState
 import com.habitvault.app.presentation.common.MotionSpec
@@ -558,6 +559,7 @@ private fun RoutineGroupCard(
     val routine = group.routine
     val title = routine?.name ?: stringResource(R.string.planner_unassigned_title)
     val accent = routine?.color?.toAccentColor() ?: MaterialTheme.colorScheme.primary
+    val motion = LocalMotionConfig.current
     // Start empty routine cards collapsed so the planner stays compact and scannable.
     var expanded by remember(routine?.id ?: -1L, group.habits.isEmpty()) {
         mutableStateOf(group.habits.isNotEmpty() || group.isCurrent)
@@ -566,7 +568,7 @@ private fun RoutineGroupCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .animateContentSize(MotionSpec.softSpring()),
+            .animateContentSize(motion.snappySpring()),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(

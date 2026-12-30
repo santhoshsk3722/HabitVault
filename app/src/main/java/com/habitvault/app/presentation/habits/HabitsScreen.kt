@@ -68,6 +68,7 @@ import com.habitvault.app.presentation.common.CompletionToggleButton
 import com.habitvault.app.presentation.common.DeleteHabitConfirmDialog
 import com.habitvault.app.presentation.common.HabitIconBadge
 import com.habitvault.app.presentation.common.HabitStreakBadge
+import com.habitvault.app.presentation.common.LocalMotionConfig
 import com.habitvault.app.presentation.common.MeasurableProgressInline
 import com.habitvault.app.presentation.common.ModernEmptyState
 import com.habitvault.app.presentation.common.MotionSpec
@@ -412,20 +413,25 @@ private fun DateSelectorBar(
                     modifier = Modifier.size(18.dp),
                     tint = MaterialTheme.colorScheme.primary
                 )
-                AnimatedContent(
-                    targetState = if (isToday) {
-                        "Today, ${selectedDate.toShortDisplayDate()}"
+            val motion = LocalMotionConfig.current
+            AnimatedContent(
+                targetState = if (isToday) {
+                    "Today, ${selectedDate.toShortDisplayDate()}"
+                } else {
+                    selectedDate.toShortDisplayDate()
+                },
+                transitionSpec = {
+                    if (!motion.effectiveAnimationsEnabled) {
+                        fadeIn(motion.standardTween(0)) togetherWith fadeOut(motion.standardTween(0))
                     } else {
-                        selectedDate.toShortDisplayDate()
-                    },
-                    transitionSpec = {
-                        (fadeIn(MotionSpec.standardTween(MotionSpec.FAST_MS)) +
+                        (fadeIn(motion.standardTween(MotionSpec.FAST_MS)) +
                             slideInVertically { it / 3 }) togetherWith
-                            (fadeOut(MotionSpec.standardTween(MotionSpec.FAST_MS)) +
+                            (fadeOut(motion.standardTween(MotionSpec.FAST_MS)) +
                                 slideOutVertically { -it / 3 })
-                    },
-                    label = "habitsSelectedDateLabel"
-                ) { dateLabel ->
+                    }
+                },
+                label = "habitsSelectedDateLabel"
+            ) { dateLabel ->
                     Text(
                         text = dateLabel,
                         style = MaterialTheme.typography.titleMedium.copy(
@@ -457,6 +463,7 @@ private fun HabitDetailCard(
 ) {
     val habit = item.habit
     val accent = habit.color.toAccentColor()
+    val motion = LocalMotionConfig.current
     val unitSuffix = if (habit.frequency.type == HabitFrequencyType.CUSTOM_WEEKLY) "wk" else "d"
     var expanded by remember(habit.id) { mutableStateOf(true) }
     val metadataParts = buildList {
@@ -468,7 +475,7 @@ private fun HabitDetailCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .animateContentSize(MotionSpec.softSpring())
+            .animateContentSize(motion.snappySpring())
             .clip(RoundedCornerShape(20.dp))
             .clickable { expanded = !expanded },
         shape = RoundedCornerShape(20.dp),

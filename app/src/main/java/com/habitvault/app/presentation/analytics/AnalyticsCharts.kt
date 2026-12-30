@@ -54,6 +54,7 @@ import com.habitvault.app.domain.model.CalendarDayCell
 import com.habitvault.app.domain.model.CategoryAnalyticsItem
 import com.habitvault.app.domain.model.TrendBarPoint
 import com.habitvault.app.presentation.common.AnimatedHabitProgressBar
+import com.habitvault.app.presentation.common.LocalMotionConfig
 import com.habitvault.app.presentation.common.MotionSpec
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -118,6 +119,7 @@ fun CompletionTrendChartCard(
                         point.expectedCount == 0 -> mutedTrack
                         else -> primary
                     }
+                    val motion = LocalMotionConfig.current
                     val targetFraction = if (point.isFuture || point.expectedCount == 0) {
                         0f
                     } else {
@@ -125,7 +127,7 @@ fun CompletionTrendChartCard(
                     }
                     val animatedFraction by animateFloatAsState(
                         targetValue = targetFraction,
-                        animationSpec = MotionSpec.progressTween(),
+                        animationSpec = motion.progressTween(),
                         label = "trendBar_$index"
                     )
                     val a11yDescription = when {

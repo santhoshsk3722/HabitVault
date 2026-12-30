@@ -33,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -86,22 +88,21 @@ fun CompletionToggleButton(
     modifier: Modifier = Modifier
 ) {
     val accent = color.toAccentColor()
+    val motion = LocalMotionConfig.current
+    val haptic = LocalHapticFeedback.current
     val backgroundColor by animateColorAsState(
         targetValue = if (completed) accent else Color.Transparent,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = motion.snappySpring(),
         label = "completionBg"
     )
     val borderColor by animateColorAsState(
         targetValue = if (completed) accent else MaterialTheme.colorScheme.outline,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = motion.snappySpring(),
         label = "completionBorder"
     )
     val scale by animateFloatAsState(
-        targetValue = if (completed) 1.06f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        targetValue = if (completed) motion.completionScale else 1f,
+        animationSpec = motion.snappySpring(),
         label = "completionScale"
     )
     val checkTint = contrastingContentColor(accent)
@@ -115,7 +116,14 @@ fun CompletionToggleButton(
                 this.role = Role.Checkbox
                 this.toggleableState = if (completed) ToggleableState.On else ToggleableState.Off
             }
-            .clickable(onClick = onClick),
+            .clickable {
+                if (motion.hapticsEnabled) {
+                    haptic.performHapticFeedback(
+                        if (!completed) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove
+                    )
+                }
+                onClick()
+            },
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -132,8 +140,8 @@ fun CompletionToggleButton(
         ) {
             AnimatedVisibility(
                 visible = completed,
-                enter = scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy)),
-                exit = scaleOut()
+                enter = scaleIn(motion.snappySpring()),
+                exit = scaleOut(motion.standardTween(MotionSpec.FAST_MS))
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_habit_check),

@@ -8,7 +8,15 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import com.habitvault.app.data.settings.AppearancePreferences
+import com.habitvault.app.data.settings.ThemeMode
+import com.habitvault.app.presentation.common.LocalAppearancePreferences
+import com.habitvault.app.presentation.common.LocalMotionConfig
+import com.habitvault.app.presentation.common.MotionConfig
+import com.habitvault.app.presentation.common.rememberSystemReducedMotion
 
 private val LightColorScheme = lightColorScheme(
     primary = TealPrimaryLight,
@@ -68,7 +76,12 @@ private val DarkColorScheme = darkColorScheme(
 
 @Composable
 fun HabitVaultTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    appearancePreferences: AppearancePreferences = AppearancePreferences(),
+    darkTheme: Boolean = when (appearancePreferences.themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    },
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
@@ -80,10 +93,19 @@ fun HabitVaultTheme(
         darkTheme -> DarkColorScheme
         else -> LightColorScheme
     }
+    val systemReducedMotion = rememberSystemReducedMotion()
+    val motionConfig = remember(appearancePreferences, systemReducedMotion) {
+        MotionConfig.resolve(appearancePreferences, systemReducedMotion)
+    }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = HabitVaultTypography,
-        content = content
-    )
+    CompositionLocalProvider(
+        LocalAppearancePreferences provides appearancePreferences,
+        LocalMotionConfig provides motionConfig
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = HabitVaultTypography,
+            content = content
+        )
+    }
 }

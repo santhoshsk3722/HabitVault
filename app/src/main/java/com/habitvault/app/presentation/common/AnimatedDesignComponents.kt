@@ -90,10 +90,10 @@ fun AnimatedHabitProgressBar(
     height: Dp = 8.dp,
     modifier: Modifier = Modifier
 ) {
-    val reducedMotion = rememberReducedMotion()
+    val motion = LocalMotionConfig.current
     val animated by animateFloatAsState(
         targetValue = progressFraction.coerceIn(0f, 1f),
-        animationSpec = if (reducedMotion) MotionSpec.standardTween(0) else MotionSpec.progressTween(),
+        animationSpec = motion.progressTween(),
         label = "habitProgressBar"
     )
     LinearProgressIndicator(
@@ -117,15 +117,15 @@ fun AnimatedPercentText(
     ),
     modifier: Modifier = Modifier
 ) {
-    val reducedMotion = rememberReducedMotion()
+    val motion = LocalMotionConfig.current
     AnimatedContent(
         targetState = percent,
         transitionSpec = {
-            if (reducedMotion) {
-                fadeIn(MotionSpec.standardTween(0)) togetherWith fadeOut(MotionSpec.standardTween(0))
+            if (!motion.effectiveAnimationsEnabled) {
+                fadeIn(motion.standardTween(0)) togetherWith fadeOut(motion.standardTween(0))
             } else {
-                (fadeIn(MotionSpec.standardTween(MotionSpec.FAST_MS)) + slideInVertically { it / 4 }) togetherWith
-                    (fadeOut(MotionSpec.standardTween(MotionSpec.FAST_MS)) + slideOutVertically { -it / 4 })
+                (fadeIn(motion.standardTween(MotionSpec.FAST_MS)) + slideInVertically { it / 4 }) togetherWith
+                    (fadeOut(motion.standardTween(MotionSpec.FAST_MS)) + slideOutVertically { -it / 4 })
             }
         },
         modifier = modifier,

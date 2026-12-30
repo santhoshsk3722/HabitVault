@@ -5,7 +5,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.habitvault.app.core.di.AppContainer
 import com.habitvault.app.data.reminder.AndroidHabitReminderScheduler
@@ -30,7 +32,8 @@ class MainActivity : ComponentActivity() {
         openSettingsRequest.value = intent?.getBooleanExtra(UpdateNotificationHelper.EXTRA_OPEN_SETTINGS, false) == true
 
         setContent {
-            HabitVaultTheme {
+            val appearancePrefs by appContainer.appearancePreferencesStore.preferences.collectAsStateWithLifecycle()
+            HabitVaultTheme(appearancePreferences = appearancePrefs) {
                 HabitVaultNavHost(
                     appContainer = appContainer,
                     openSettingsRequested = openSettingsRequest.value,

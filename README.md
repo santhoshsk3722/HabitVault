@@ -216,3 +216,17 @@ UI transitions across Dashboard, Habits, Planner, Analytics, and the Habit Edito
 - **Local Recommendations:** Includes supporting statistics, suggested actions, clearly labeled **estimates**, and evidence confidence levels. Numeric/duration target reductions require explicit user confirmation via dialog before saving.
 - **Optional Cloud AI Additions:** Adds `explainWeeklyReview()` and `generateImprovementPlan()` reusing all v0.31 security controls (disabled by default, HTTPS-only, redirect blocking, Keystore AES-256/GCM credentials, aggregated stats by default unless detailed consent is toggled on, untrusted JSON sanitization, explicit user approval before persistence).
 - **Live Cloud Verification Note:** Live cloud AI requests require a user-configured endpoint and API key; automated tests validate mocked responses and error handling.
+
+## Premium Modern UI & Motion Controls (v0.33)
+
+- **Appearance & Motion Settings (`Settings → Appearance & Motion`):**
+  - **Theme mode:** `System`, `Light`, or `Dark` (applied immediately across the entire app and persisted via `SharedPreferences` without requiring a Room migration).
+  - **Animation master toggle:** Enable or disable animations app-wide.
+  - **Animation intensity:** `Subtle`, `Balanced` (default), or `Expressive`.
+  - **Transition speed:** `Fast`, `Normal` (default), or `Relaxed`.
+  - **Haptic feedback:** Subtle tactile feedback on habit completion toggles (toggleable).
+  - **Completion celebrations:** Toggle milestone celebration banner when all daily scheduled habits are completed.
+  - **Live motion preview** and **Reset to default** button.
+- **Central Motion Engine (`MotionSpec.kt` / `MotionConfig`):** Propagated via `LocalMotionConfig` and `LocalAppearancePreferences` through `HabitVaultTheme` to Navigation, Dashboard, Habits, Planner, Analytics, Weekly Review, AI Assistant, and Settings. Android's system reduced-motion setting (`ANIMATOR_DURATION_SCALE == 0`) always overrides app motion preferences.
+- **Design Tokens (`DesignTokens.kt`):** Shared `HvSpacing`, `HvRadius`, and `HvElevation` tokens.
+- **Safety:** Zero database schema migration (remains Room **v6**), zero backup format changes, zero signing/applicationId changes.

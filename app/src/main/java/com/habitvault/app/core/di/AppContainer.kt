@@ -8,6 +8,7 @@ import com.habitvault.app.data.ai.OpenAiCompatibleCloudProvider
 import com.habitvault.app.data.ai.WeeklyReviewDismissalStore
 import com.habitvault.app.data.backup.LocalBackupManager
 import com.habitvault.app.data.demo.DemoDataManager
+import com.habitvault.app.data.settings.AppearancePreferencesStore
 import com.habitvault.app.data.local.HabitVaultDatabase
 import com.habitvault.app.data.reminder.AndroidHabitReminderScheduler
 import com.habitvault.app.data.reminder.HabitNotificationHelper
@@ -250,5 +251,9 @@ class AppContainer(context: Context) {
 
     val weeklyReviewDismissalStore: WeeklyReviewDismissalStore by lazy {
         WeeklyReviewDismissalStore(context)
+    }
+
+    val appearancePreferencesStore: AppearancePreferencesStore by lazy {
+        AppearancePreferencesStore(context)
     }
 }

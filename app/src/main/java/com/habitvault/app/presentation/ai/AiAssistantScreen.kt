@@ -70,6 +70,7 @@ import com.habitvault.app.domain.ai.InsightSeverity
 import com.habitvault.app.domain.ai.LocalInsightItem
 import com.habitvault.app.domain.model.HabitProgressFormat
 import com.habitvault.app.presentation.common.AnimatedHabitProgressBar
+import com.habitvault.app.presentation.common.LocalMotionConfig
 import com.habitvault.app.presentation.common.ModernEmptyState
 import com.habitvault.app.presentation.common.MotionSpec
 import com.habitvault.app.presentation.common.toDisplayTime
@@ -182,11 +183,12 @@ fun AiAssistantScreen(
                 }
             }
 
+            val motion = LocalMotionConfig.current
             AnimatedContent(
                 targetState = uiState.selectedTab,
                 transitionSpec = {
-                    fadeIn(MotionSpec.standardTween(MotionSpec.FAST_MS)) togetherWith
-                        fadeOut(MotionSpec.standardTween(MotionSpec.FAST_MS))
+                    fadeIn(motion.standardTween(MotionSpec.FAST_MS)) togetherWith
+                        fadeOut(motion.standardTween(MotionSpec.FAST_MS))
                 },
                 label = "aiTabContent"
             ) { tab ->

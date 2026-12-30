@@ -54,6 +54,7 @@ import com.habitvault.app.domain.update.UpdateStatus
 import com.habitvault.app.domain.update.VerificationIntegrityMode
 import com.habitvault.app.presentation.common.AnimatedHabitProgressBar
 import com.habitvault.app.presentation.common.AnimatedSection
+import com.habitvault.app.presentation.common.LocalAppearancePreferences
 import com.habitvault.app.presentation.common.SettingsGroupCard
 import com.habitvault.app.presentation.common.SettingsRowItem
 import com.habitvault.app.presentation.common.SettingsSectionHeader
@@ -82,6 +83,7 @@ fun SettingsPlaceholderScreen(
     onInstallCancelled: () -> Unit = {},
     onInstallLaunchFailed: (String) -> Unit = {},
     onOpenAiAssistant: () -> Unit = {},
+    onOpenAppearanceSettings: () -> Unit = {},
     onLoadDemoData: () -> Unit = {},
     onResetDemoData: () -> Unit = {},
     onRemoveDemoData: () -> Unit = {},
@@ -369,13 +371,15 @@ fun SettingsPlaceholderScreen(
             }
 
             AnimatedSection(index = 4) {
+                val appearancePrefs = LocalAppearancePreferences.current
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SettingsSectionHeader(title = "Appearance")
+                    SettingsSectionHeader(title = "Appearance & Motion")
                     SettingsGroupCard {
                         SettingsRowItem(
                             iconRes = R.drawable.ic_habit_moon,
-                            title = "System Light & Dark theme",
-                            subtitle = "HabitVault automatically follows your device theme and respects Android's reduced-motion animation scale."
+                            title = "Theme, animations & haptics",
+                            subtitle = appearancePrefs.summaryLabel(),
+                            onClick = onOpenAppearanceSettings
                         )
                     }
                 }

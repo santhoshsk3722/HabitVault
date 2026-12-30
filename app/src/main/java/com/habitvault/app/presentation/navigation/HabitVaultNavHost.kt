@@ -36,8 +36,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.habitvault.app.core.di.AppContainer
+import com.habitvault.app.presentation.common.LocalMotionConfig
 import com.habitvault.app.presentation.common.MotionSpec
-import com.habitvault.app.presentation.common.rememberReducedMotion
+import com.habitvault.app.presentation.settings.AppearanceSettingsScreen
 import com.habitvault.app.presentation.ai.AiAssistantScreen
 import com.habitvault.app.presentation.ai.AiAssistantViewModel
 import com.habitvault.app.presentation.review.WeeklyReviewScreen
@@ -62,6 +63,7 @@ private const val HABIT_EDITOR_ROUTE = "habit_editor?$HABIT_EDITOR_ARG_ID={$HABI
 private const val CATEGORIES_ROUTE = "categories"
 private const val AI_ASSISTANT_ROUTE = "ai_assistant"
 private const val WEEKLY_REVIEW_ROUTE = "weekly_review"
+private const val APPEARANCE_SETTINGS_ROUTE = "appearance_settings"
 
 private fun habitEditorRoute(habitId: Long? = null): String =
     if (habitId == null) "habit_editor" else "habit_editor?$HABIT_EDITOR_ARG_ID=$habitId"
@@ -93,7 +95,7 @@ fun HabitVaultNavHost(
     val showBottomBar = HabitVaultDestination.entries.any { destination ->
         currentDestination?.hierarchy?.any { it.route == destination.route } == true
     }
-    val reducedMotion = rememberReducedMotion()
+    val motion = LocalMotionConfig.current
 
     Scaffold(
         modifier = modifier,
@@ -114,8 +116,8 @@ fun HabitVaultNavHost(
                             } == true
                             val label = stringResource(destination.labelResId)
                             val iconScale by animateFloatAsState(
-                                targetValue = if (selected) 1.12f else 1f,
-                                animationSpec = MotionSpec.snappySpring(),
+                                targetValue = if (selected) motion.navIconSelectedScale else 1f,
+                                animationSpec = motion.snappySpring(),
                                 label = "navIconScale_${destination.route}"
                             )
                             NavigationBarItem(
@@ -165,22 +167,20 @@ fun HabitVaultNavHost(
             startDestination = HabitVaultDestination.DASHBOARD.route,
             modifier = Modifier.padding(innerPadding),
             enterTransition = {
-                if (reducedMotion) fadeIn(MotionSpec.standardTween(0))
-                else fadeIn(MotionSpec.standardTween(MotionSpec.NORMAL_MS))
+                fadeIn(motion.standardTween(MotionSpec.NORMAL_MS))
             },
             exitTransition = {
-                if (reducedMotion) fadeOut(MotionSpec.standardTween(0))
-                else fadeOut(MotionSpec.standardTween(MotionSpec.FAST_MS))
+                fadeOut(motion.standardTween(MotionSpec.FAST_MS))
             },
             popEnterTransition = {
-                if (reducedMotion) fadeIn(MotionSpec.standardTween(0))
-                else fadeIn(MotionSpec.standardTween(MotionSpec.NORMAL_MS)) +
-                    slideInHorizontally(MotionSpec.softSpring()) { -it / 16 }
+                if (!motion.effectiveAnimationsEnabled) fadeIn(motion.standardTween(0))
+                else fadeIn(motion.standardTween(MotionSpec.NORMAL_MS)) +
+                    slideInHorizontally(motion.snappySpring()) { -it / 16 }
             },
             popExitTransition = {
-                if (reducedMotion) fadeOut(MotionSpec.standardTween(0))
-                else fadeOut(MotionSpec.standardTween(MotionSpec.FAST_MS)) +
-                    slideOutHorizontally(MotionSpec.softSpring()) { it / 16 }
+                if (!motion.effectiveAnimationsEnabled) fadeOut(motion.standardTween(0))
+                else fadeOut(motion.standardTween(MotionSpec.FAST_MS)) +
+                    slideOutHorizontally(motion.snappySpring()) { it / 16 }
             }
         ) {
             composable(HabitVaultDestination.DASHBOARD.route) {
@@ -356,9 +356,20 @@ fun HabitVaultNavHost(
                     onInstallCancelled = viewModel::handleInstallCancelled,
                     onInstallLaunchFailed = viewModel::handleInstallLaunchFailed,
                     onOpenAiAssistant = { navController.navigate(AI_ASSISTANT_ROUTE) },
+                    onOpenAppearanceSettings = { navController.navigate(APPEARANCE_SETTINGS_ROUTE) },
                     onLoadDemoData = viewModel::loadDemoData,
                     onResetDemoData = viewModel::resetDemoData,
                     onRemoveDemoData = viewModel::removeDemoData
+                )
+            }
+
+            composable(APPEARANCE_SETTINGS_ROUTE) {
+                val prefs by appContainer.appearancePreferencesStore.preferences.collectAsStateWithLifecycle()
+                AppearanceSettingsScreen(
+                    preferences = prefs,
+                    onUpdate = appContainer.appearancePreferencesStore::update,
+                    onResetToDefaults = appContainer.appearancePreferencesStore::resetToDefaults,
+                    onBack = { navController.popBackStack() }
                 )
             }
 
