@@ -18,6 +18,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Validate tag and enforce monotonic versionCode
+        id: validate_tag
         env:
           TAG_NAME: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
@@ -81,11 +82,16 @@ jobs:
               )
               sys.exit(1)
 
-          print(f"Validated tag '{tag}' -> versionName={tag[1:]}, versionCode={new_code}")
+          version_name = tag[1:]
+          print(f"Validated tag '{tag}' -> versionName={version_name}, versionCode={new_code}")
           if highest_existing_tag is not None:
               print(f"Previous highest published release: '{highest_existing_tag}' (versionCode={highest_existing_code})")
           else:
               print("No previous SemVer GitHub Releases found.")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"version_name={version_name}\n")
+              out.write(f"version_code={new_code}\n")
           PY
           echo "VERSION_NAME=${TAG_NAME}" >> "$GITHUB_ENV"
 
@@ -94,7 +100,13 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: gradle
+          # Gradle caching is handled exclusively by gradle/actions/setup-gradle below
+          # to avoid overlapping/conflicting manual caches.
+
+      - name: Set up Gradle & build cache
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
 
       - name: Cache Robolectric runtime artifacts
         uses: actions/cache@v5
@@ -139,18 +151,22 @@ jobs:
           fi
           echo "ANDROID_KEYSTORE_PATH=${KEYSTORE_PATH}" >> "$GITHUB_ENV"
 
-      - name: Run unit tests and build signed release APK
+      - name: Run unit tests, lint, and build signed release APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -o pipefail
+          START_SECONDS=$SECONDS
           GRADLE_ARGS=(
             testDebugUnitTest
+            lintDebug
             assembleRelease
             --no-daemon
-            --max-workers=2
+            --parallel
+            --build-cache
+            --max-workers=4
             -Dorg.gradle.internal.repository.max.tentatives=5
             -Dorg.gradle.internal.repository.initial.backoff=2000
             -Dorg.gradle.internal.http.connectionTimeout=60000
@@ -163,7 +179,8 @@ jobs:
           for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
             echo "Gradle attempt ${attempt}/${MAX_ATTEMPTS}..."
             if ./gradlew "${GRADLE_ARGS[@]}" 2>&1 | tee "$LOG_FILE"; then
-              echo "Gradle build and unit tests succeeded on attempt ${attempt}."
+              ELAPSED=$((SECONDS - START_SECONDS))
+              echo "Gradle succeeded on attempt ${attempt} in ${ELAPSED}s."
               rm -f "$LOG_FILE"
               exit 0
             fi
@@ -179,19 +196,43 @@ jobs:
             fi
           done
 
-      - name: Verify release APK signature
+      - name: Verify release APK signature, fingerprint, package, and version
+        env:
+          EXPECTED_VERSION_NAME: ${{ steps.validate_tag.outputs.version_name }}
+          EXPECTED_VERSION_CODE: ${{ steps.validate_tag.outputs.version_code }}
+          EXPECTED_CERT_SHA256: aeda07345d7de96fbbb99e08cae848c3393d4197fd573b3532b6fcac605481b0
+          EXPECTED_PACKAGE: com.habitvault.app
         run: |
+          START_SECONDS=$SECONDS
           RELEASE_APK="app/build/outputs/apk/release/app-release.apk"
           if [ ! -f "$RELEASE_APK" ]; then
             echo "Expected signed APK not found at $RELEASE_APK" >&2
             exit 1
           fi
+
           APKSIGNER="${ANDROID_HOME}/build-tools/36.0.0/apksigner"
-          if [ ! -x "$APKSIGNER" ]; then
-            echo "apksigner not found at $APKSIGNER" >&2
+          AAPT2="${ANDROID_HOME}/build-tools/36.0.0/aapt2"
+          if [ ! -x "$APKSIGNER" ] || [ ! -x "$AAPT2" ]; then
+            echo "Required Android build tools (apksigner/aapt2) not found in ${ANDROID_HOME}/build-tools/36.0.0." >&2
             exit 1
           fi
-          "$APKSIGNER" verify --print-certs "$RELEASE_APK"
+
+          CERT_OUTPUT="$("$APKSIGNER" verify --print-certs "$RELEASE_APK")"
+          echo "$CERT_OUTPUT"
+          ACTUAL_SHA256="$(echo "$CERT_OUTPUT" | sed -n 's/.*certificate SHA-256 digest: \([0-9a-fA-F]*\).*/\1/p' | head -n 1 | tr '[:upper:]' '[:lower:]')"
+          if [ "$ACTUAL_SHA256" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "Signing certificate mismatch! Expected ${EXPECTED_CERT_SHA256}, got ${ACTUAL_SHA256:-missing}." >&2
+            exit 1
+          fi
+
+          BADGING="$("$AAPT2" dump badging "$RELEASE_APK" | head -n 1)"
+          echo "$BADGING"
+          echo "$BADGING" | grep -q "name='${EXPECTED_PACKAGE}'" || { echo "Package ID mismatch." >&2; exit 1; }
+          echo "$BADGING" | grep -q "versionCode='${EXPECTED_VERSION_CODE}'" || { echo "versionCode mismatch." >&2; exit 1; }
+          echo "$BADGING" | grep -q "versionName='${EXPECTED_VERSION_NAME}'" || { echo "versionName mismatch." >&2; exit 1; }
+
+          ELAPSED=$((SECONDS - START_SECONDS))
+          echo "Verified package=${EXPECTED_PACKAGE}, versionName=${EXPECTED_VERSION_NAME}, versionCode=${EXPECTED_VERSION_CODE}, cert=${ACTUAL_SHA256} in ${ELAPSED}s."
 
       - name: Prepare versioned APK asset
         id: prepare_apk
