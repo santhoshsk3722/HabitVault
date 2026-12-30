@@ -40,6 +40,8 @@ import com.habitvault.app.presentation.common.MotionSpec
 import com.habitvault.app.presentation.common.rememberReducedMotion
 import com.habitvault.app.presentation.ai.AiAssistantScreen
 import com.habitvault.app.presentation.ai.AiAssistantViewModel
+import com.habitvault.app.presentation.review.WeeklyReviewScreen
+import com.habitvault.app.presentation.review.WeeklyReviewViewModel
 import com.habitvault.app.presentation.analytics.AnalyticsScreen
 import com.habitvault.app.presentation.analytics.AnalyticsViewModel
 import com.habitvault.app.presentation.categories.CategoriesScreen
@@ -59,6 +61,7 @@ private const val HABIT_EDITOR_ARG_ID = "habitId"
 private const val HABIT_EDITOR_ROUTE = "habit_editor?$HABIT_EDITOR_ARG_ID={$HABIT_EDITOR_ARG_ID}"
 private const val CATEGORIES_ROUTE = "categories"
 private const val AI_ASSISTANT_ROUTE = "ai_assistant"
+private const val WEEKLY_REVIEW_ROUTE = "weekly_review"
 
 private fun habitEditorRoute(habitId: Long? = null): String =
     if (habitId == null) "habit_editor" else "habit_editor?$HABIT_EDITOR_ARG_ID=$habitId"
@@ -202,7 +205,8 @@ fun HabitVaultNavHost(
                     onAddProgressEntry = viewModel::addProgressEntry,
                     onUpdateProgressEntry = viewModel::updateProgressEntry,
                     onDeleteProgressEntry = viewModel::deleteProgressEntry,
-                    onOpenAiAssistant = { navController.navigate(AI_ASSISTANT_ROUTE) }
+                    onOpenAiAssistant = { navController.navigate(AI_ASSISTANT_ROUTE) },
+                    onOpenWeeklyReview = { navController.navigate(WEEKLY_REVIEW_ROUTE) }
                 )
             }
 
@@ -391,6 +395,38 @@ fun HabitVaultNavHost(
                     onAskCoach = viewModel::askCoach,
                     onGenerateWeeklySummary = viewModel::generateCloudWeeklySummary,
                     onClearSuggestions = viewModel::clearAiSuggestions,
+                    onFeedbackShown = viewModel::consumeFeedback,
+                    onErrorShown = viewModel::consumeError,
+                    onOpenWeeklyReview = { navController.navigate(WEEKLY_REVIEW_ROUTE) }
+                )
+            }
+
+            composable(WEEKLY_REVIEW_ROUTE) {
+                val viewModel: WeeklyReviewViewModel = viewModel(
+                    factory = WeeklyReviewViewModel.Factory(
+                        habitRepository = appContainer.habitRepository,
+                        currentDateProvider = appContainer.currentDateProvider,
+                        dismissalStore = appContainer.weeklyReviewDismissalStore,
+                        saveHabitUseCase = appContainer.saveHabitUseCase,
+                        aiRepository = appContainer.aiRepository
+                    )
+                )
+                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+                WeeklyReviewScreen(
+                    uiState = uiState,
+                    onBack = { navController.popBackStack() },
+                    onPreviousWeek = viewModel::selectPreviousWeek,
+                    onNextWeek = viewModel::selectNextWeek,
+                    onToggleDemoPreview = viewModel::toggleDemoPreview,
+                    onDismissRecommendation = viewModel::dismissRecommendation,
+                    onResetDismissed = viewModel::resetDismissedRecommendations,
+                    onRequestApplyRecommendation = viewModel::requestApplyRecommendation,
+                    onConfirmApplyTarget = viewModel::confirmApplyTargetAdjustment,
+                    onDismissApplyDialog = viewModel::dismissApplyDialog,
+                    onExplainWithAi = viewModel::explainWeekWithAi,
+                    onGenerateAiPlan = viewModel::generateAiImprovementPlan,
+                    onDismissAiOutputs = viewModel::dismissAiOutputs,
+                    onOpenAiSetup = { navController.navigate(AI_ASSISTANT_ROUTE) },
                     onFeedbackShown = viewModel::consumeFeedback,
                     onErrorShown = viewModel::consumeError
                 )

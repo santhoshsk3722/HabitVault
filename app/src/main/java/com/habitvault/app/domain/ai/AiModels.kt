@@ -239,3 +239,30 @@ data class AiWeeklySummary(
     val modelUsed: String,
     val providerHost: String
 )
+
+data class AiWeeklyReviewExplanation(
+    val verifiedStatsSummary: String,
+    val trendExplanation: String,
+    val patterns: List<String>,
+    val priorities: List<String>,
+    val modelUsed: String,
+    val providerHost: String,
+    val sharedDetailedData: Boolean
+)
+
+data class AiImprovementPlanItem(
+    val title: String,
+    val dailyAction: String,
+    val suggestedAdjustment: String,
+    val explanation: String
+)
+
+data class AiImprovementPlan(
+    val verifiedStatsSummary: String,
+    val overview: String,
+    val items: List<AiImprovementPlanItem>,
+    val workloadNote: String,
+    val modelUsed: String,
+    val providerHost: String,
+    val sharedDetailedData: Boolean
+)

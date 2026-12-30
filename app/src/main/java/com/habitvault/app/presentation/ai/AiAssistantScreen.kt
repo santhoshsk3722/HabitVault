@@ -96,6 +96,7 @@ fun AiAssistantScreen(
     onClearSuggestions: () -> Unit,
     onFeedbackShown: () -> Unit,
     onErrorShown: () -> Unit,
+    onOpenWeeklyReview: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -193,7 +194,8 @@ fun AiAssistantScreen(
                     AiAssistantTab.INSIGHTS -> InsightsTabContent(
                         uiState = uiState,
                         onGenerateWeeklySummary = onGenerateWeeklySummary,
-                        onGoToSetup = { onSelectTab(AiAssistantTab.SETUP) }
+                        onGoToSetup = { onSelectTab(AiAssistantTab.SETUP) },
+                        onOpenWeeklyReview = onOpenWeeklyReview
                     )
                     AiAssistantTab.BUILDER -> BuilderTabContent(
                         uiState = uiState,
@@ -228,13 +230,19 @@ fun AiAssistantScreen(
 private fun InsightsTabContent(
     uiState: AiAssistantUiState,
     onGenerateWeeklySummary: () -> Unit,
-    onGoToSetup: () -> Unit
+    onGoToSetup: () -> Unit,
+    onOpenWeeklyReview: () -> Unit
 ) {
     val report = uiState.localReport
     LazyColumn(
         contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item(key = "open_weekly_review") {
+            OutlinedButton(onClick = onOpenWeeklyReview, modifier = Modifier.fillMaxWidth()) {
+                Text("Open Smart Weekly Review")
+            }
+        }
         if (!uiState.preferences.localInsightsEnabled) {
             item {
                 ModernEmptyState(

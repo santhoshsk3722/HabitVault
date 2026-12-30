@@ -204,3 +204,15 @@ UI transitions across Dashboard, Habits, Planner, Analytics, and the Habit Edito
   - Defaults to aggregated statistics only unless the user explicitly enables detailed habit sharing.
   - All model output is treated as untrusted, validated/sanitized by `AiResponseValidator`, and never auto-saved without explicit user approval.
   - Client-side API keys cannot be fully protected on compromised/instrumented devices; cloud requests go directly to the configured provider.
+
+## Smart Weekly Review & Hybrid AI Coach (v0.32)
+
+- **Smart Weekly Review (`WeeklyReviewScreen`, accessible from Dashboard & AI Assistant):**
+  - Deterministically computes selected ISO week (Mon–Sun) vs preceding week using existing `HabitAnalyticsCalculator` and `HabitStreakCalculator`.
+  - Reports **exact percentage-point deltas** (e.g., `+13 pp`, never misleading relative percent change) across completion rate, numeric/duration goal attainment, and routine performance.
+  - Excludes future dates, respects habit start dates, scheduled weekdays, `CUSTOM_WEEKLY` targets, and excludes archived habits.
+  - **Demo Isolation:** Excludes `is_demo = 1` records by default so genuine weekly statistics remain uncontaminated, with an explicit opt-in preview toggle when demo data is loaded.
+  - Identifies insufficient-data weeks, avoids noisy recommendations from single isolated misses, and persists recommendation dismissals via lightweight `SharedPreferences` (`WeeklyReviewDismissalStore`) without needing a Room schema migration (**remains Room v6**).
+- **Local Recommendations:** Includes supporting statistics, suggested actions, clearly labeled **estimates**, and evidence confidence levels. Numeric/duration target reductions require explicit user confirmation via dialog before saving.
+- **Optional Cloud AI Additions:** Adds `explainWeeklyReview()` and `generateImprovementPlan()` reusing all v0.31 security controls (disabled by default, HTTPS-only, redirect blocking, Keystore AES-256/GCM credentials, aggregated stats by default unless detailed consent is toggled on, untrusted JSON sanitization, explicit user approval before persistence).
+- **Live Cloud Verification Note:** Live cloud AI requests require a user-configured endpoint and API key; automated tests validate mocked responses and error handling.

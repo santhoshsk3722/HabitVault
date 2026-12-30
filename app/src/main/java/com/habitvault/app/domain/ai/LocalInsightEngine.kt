@@ -22,9 +22,11 @@ object LocalInsightEngine {
         habits: List<Habit>,
         routines: List<HabitRoutine>,
         completedDatesByHabit: Map<Long, Set<LocalDate>>,
-        progressEntriesByHabit: Map<Long, List<HabitProgressEntry>>
+        progressEntriesByHabit: Map<Long, List<HabitProgressEntry>>,
+        excludeDemo: Boolean = false
     ): LocalInsightReport {
-        val activeHabits = habits.filter { !it.isArchived }
+        val activeHabits = habits.filter { !it.isArchived && (!excludeDemo || !it.isDemo) }
+        val filteredRoutines = routines.filter { !excludeDemo || !it.isDemo }
         val windowStart = today.minusDays(6L)
         val insights = mutableListOf<LocalInsightItem>()
 
@@ -138,7 +140,7 @@ object LocalInsightEngine {
         }
 
         // Routine-level 7-day stats.
-        val routineStats = routines.mapNotNull { routine ->
+        val routineStats = filteredRoutines.mapNotNull { routine ->
             val assigned = activeHabits.filter { it.routineId == routine.id }
             if (assigned.isEmpty()) return@mapNotNull null
             var comp = 0

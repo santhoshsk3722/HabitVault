@@ -222,6 +222,75 @@ object AiResponseValidator {
         )
     }
 
+    fun parseWeeklyReviewExplanation(
+        raw: String,
+        verifiedStatsSummary: String,
+        modelUsed: String,
+        providerHost: String,
+        sharedDetailedData: Boolean
+    ): AiResult<AiWeeklyReviewExplanation> {
+        val root = extractJsonObject(raw)
+            ?: return AiResult.Failure(AiError(AiErrorKind.MALFORMED_RESPONSE, "Cloud AI did not return valid review explanation JSON."))
+        val trend = sanitizeText(root.optString("trendExplanation", ""), MAX_TEXT_BLOCK_LENGTH)
+        val patterns = parseStringList(root.optJSONArray("patterns"), MAX_EXPLANATION_LENGTH)
+        val priorities = parseStringList(root.optJSONArray("priorities"), MAX_EXPLANATION_LENGTH)
+        if (trend.isBlank() && patterns.isEmpty() && priorities.isEmpty()) {
+            return AiResult.Failure(AiError(AiErrorKind.MALFORMED_RESPONSE, "AI weekly review explanation was empty."))
+        }
+        return AiResult.Success(
+            AiWeeklyReviewExplanation(
+                verifiedStatsSummary = verifiedStatsSummary,
+                trendExplanation = trend.ifBlank { "No additional trend notes returned." },
+                patterns = patterns,
+                priorities = priorities,
+                modelUsed = modelUsed,
+                providerHost = providerHost,
+                sharedDetailedData = sharedDetailedData
+            )
+        )
+    }
+
+    fun parseImprovementPlan(
+        raw: String,
+        verifiedStatsSummary: String,
+        modelUsed: String,
+        providerHost: String,
+        sharedDetailedData: Boolean
+    ): AiResult<AiImprovementPlan> {
+        val root = extractJsonObject(raw)
+            ?: return AiResult.Failure(AiError(AiErrorKind.MALFORMED_RESPONSE, "Cloud AI did not return valid improvement plan JSON."))
+        val overview = sanitizeText(root.optString("overview", ""), MAX_TEXT_BLOCK_LENGTH)
+        val workloadNote = sanitizeText(root.optString("workloadNote", ""), MAX_EXPLANATION_LENGTH)
+        val itemsArr = root.optJSONArray("priorities")
+        val items = mutableListOf<AiImprovementPlanItem>()
+        if (itemsArr != null) {
+            for (i in 0 until itemsArr.length().coerceAtMost(4)) {
+                val obj = itemsArr.optJSONObject(i) ?: continue
+                val title = sanitizeText(obj.optString("title", ""), MAX_NAME_LENGTH)
+                val dailyAction = sanitizeText(obj.optString("dailyAction", ""), MAX_DESCRIPTION_LENGTH)
+                val adjustment = sanitizeText(obj.optString("suggestedAdjustment", ""), MAX_DESCRIPTION_LENGTH)
+                val explanation = sanitizeText(obj.optString("explanation", ""), MAX_EXPLANATION_LENGTH)
+                if (title.isNotBlank() && (dailyAction.isNotBlank() || adjustment.isNotBlank())) {
+                    items.add(AiImprovementPlanItem(title, dailyAction, adjustment, explanation))
+                }
+            }
+        }
+        if (items.isEmpty()) {
+            return AiResult.Failure(AiError(AiErrorKind.MALFORMED_RESPONSE, "AI improvement plan contained no valid priorities."))
+        }
+        return AiResult.Success(
+            AiImprovementPlan(
+                verifiedStatsSummary = verifiedStatsSummary,
+                overview = overview,
+                items = items,
+                workloadNote = workloadNote,
+                modelUsed = modelUsed,
+                providerHost = providerHost,
+                sharedDetailedData = sharedDetailedData
+            )
+        )
+    }
+
     fun sanitizeText(input: String, maxLength: Int): String {
         var cleaned = input.replace(Regex("[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]"), " ")
         for (pattern in UNSAFE_PATTERNS) {

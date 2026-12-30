@@ -38,4 +38,16 @@ interface AiRepository {
         insightReport: LocalInsightReport,
         preferences: AiPreferences
     ): AiResult<AiWeeklySummary>
+    suspend fun explainWeeklyReview(
+        reviewReport: com.habitvault.app.domain.model.WeeklyReviewReport,
+        preferences: AiPreferences
+    ): AiResult<AiWeeklyReviewExplanation> = AiResult.Failure(
+        AiError(AiErrorKind.NOT_CONFIGURED, "Weekly review explanation is not configured.")
+    )
+    suspend fun generateImprovementPlan(
+        reviewReport: com.habitvault.app.domain.model.WeeklyReviewReport,
+        preferences: AiPreferences
+    ): AiResult<AiImprovementPlan> = AiResult.Failure(
+        AiError(AiErrorKind.NOT_CONFIGURED, "Improvement plan generation is not configured.")
+    )
 }

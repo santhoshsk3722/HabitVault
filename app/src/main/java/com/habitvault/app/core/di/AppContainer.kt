@@ -5,6 +5,7 @@ import com.habitvault.app.data.ai.AiCredentialStore
 import com.habitvault.app.data.ai.AiPreferencesStore
 import com.habitvault.app.data.ai.AiRepositoryImpl
 import com.habitvault.app.data.ai.OpenAiCompatibleCloudProvider
+import com.habitvault.app.data.ai.WeeklyReviewDismissalStore
 import com.habitvault.app.data.backup.LocalBackupManager
 import com.habitvault.app.data.demo.DemoDataManager
 import com.habitvault.app.data.local.HabitVaultDatabase
@@ -245,5 +246,9 @@ class AppContainer(context: Context) {
 
     val generateProductivityAdviceUseCase: GenerateProductivityAdviceUseCase by lazy {
         GenerateProductivityAdviceUseCase(aiRepository)
+    }
+
+    val weeklyReviewDismissalStore: WeeklyReviewDismissalStore by lazy {
+        WeeklyReviewDismissalStore(context)
     }
 }
