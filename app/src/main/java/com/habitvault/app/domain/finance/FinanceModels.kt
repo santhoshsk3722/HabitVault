@@ -150,6 +150,18 @@ data class RecurringRuleDraft(
     val endDate: LocalDate? = null
 )
 
+enum class SavingsGoalStatus(val key: String, val label: String) {
+    ACTIVE("ACTIVE", "Active"),
+    PAUSED("PAUSED", "Paused"),
+    COMPLETED("COMPLETED", "Completed"),
+    ARCHIVED("ARCHIVED", "Archived");
+
+    companion object {
+        fun fromKey(key: String?): SavingsGoalStatus =
+            entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: ACTIVE
+    }
+}
+
 data class Budget(
     val id: Long,
     val yearMonth: YearMonth,
@@ -157,6 +169,7 @@ data class Budget(
     val limitMinor: Long,
     val currencyCode: String = "INR",
     val alertThresholdPercent: Int = 80,
+    val rolloverEnabled: Boolean = false,
     val isDemo: Boolean = false
 )
 
@@ -165,17 +178,20 @@ data class BudgetDraft(
     val categoryId: Long?,
     val limitMinor: Long,
     val currencyCode: String = "INR",
-    val alertThresholdPercent: Int = 80
+    val alertThresholdPercent: Int = 80,
+    val rolloverEnabled: Boolean = false
 )
 
 data class SavingsGoal(
     val id: Long,
     val name: String,
+    val description: String = "",
     val targetMinor: Long,
     val currencyCode: String = "INR",
     val targetDate: LocalDate?,
     val iconKey: String,
     val colorKey: String,
+    val status: SavingsGoalStatus = SavingsGoalStatus.ACTIVE,
     val isArchived: Boolean,
     val createdAtEpochMillis: Long,
     val isDemo: Boolean = false
@@ -183,6 +199,7 @@ data class SavingsGoal(
 
 data class SavingsGoalDraft(
     val name: String,
+    val description: String = "",
     val targetMinor: Long,
     val currencyCode: String = "INR",
     val targetDate: LocalDate? = null,
@@ -243,7 +260,9 @@ data class SavingsGoalProgress(
     val pendingMinor: Long,
     val habitRewardMinor: Long,
     val progressFraction: Float,
-    val percentComplete: Int
+    val percentComplete: Int,
+    val contributions: List<SavingsContribution> = emptyList(),
+    val estimatedDaysToTarget: Int? = null
 )
 
 data class CategorySpendSlice(

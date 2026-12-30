@@ -216,6 +216,7 @@ object BackupJsonCodec {
                                 put("limitMinor", b.limitMinor)
                                 put("currencyCode", b.currencyCode)
                                 put("alertThresholdPercent", b.alertThresholdPercent)
+                                put("rolloverEnabled", b.rolloverEnabled)
                             }
                         )
                     }
@@ -229,11 +230,13 @@ object BackupJsonCodec {
                             JSONObject().apply {
                                 put("id", g.id)
                                 put("name", g.name)
+                                put("description", g.description)
                                 put("targetMinor", g.targetMinor)
                                 put("currencyCode", g.currencyCode)
                                 put("targetDateEpochDay", g.targetDateEpochDay ?: JSONObject.NULL)
                                 put("iconKey", g.iconKey)
                                 put("colorKey", g.colorKey)
+                                put("status", g.status)
                                 put("isArchived", g.isArchived)
                                 put("createdAtEpochMillis", g.createdAtEpochMillis)
                             }
@@ -721,7 +724,8 @@ object BackupJsonCodec {
                                 categoryId = catId,
                                 limitMinor = o.getLong("limitMinor"),
                                 currencyCode = o.optString("currencyCode", "INR"),
-                                alertThresholdPercent = o.optInt("alertThresholdPercent", 80)
+                                alertThresholdPercent = o.optInt("alertThresholdPercent", 80),
+                                rolloverEnabled = o.optBoolean("rolloverEnabled", false)
                             )
                         )
                     }
@@ -739,11 +743,13 @@ object BackupJsonCodec {
                             BackupSavingsGoal(
                                 id = id,
                                 name = o.getString("name").trim(),
+                                description = o.optString("description", ""),
                                 targetMinor = o.getLong("targetMinor"),
                                 currencyCode = o.optString("currencyCode", "INR"),
                                 targetDateEpochDay = if (o.isNull("targetDateEpochDay") || !o.has("targetDateEpochDay")) null else o.getLong("targetDateEpochDay"),
                                 iconKey = o.optString("iconKey", "star"),
                                 colorKey = o.optString("colorKey", "emerald"),
+                                status = o.optString("status", if (o.optBoolean("isArchived", false)) "ARCHIVED" else "ACTIVE"),
                                 isArchived = o.optBoolean("isArchived", false),
                                 createdAtEpochMillis = o.optLong("createdAtEpochMillis", 0L)
                             )

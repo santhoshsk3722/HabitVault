@@ -174,7 +174,7 @@ class FinanceModuleTest {
         db.habitCompletionLogDao().insertIgnoreDuplicate(
             HabitCompletionLogEntity(habitId = habitId, dateEpochDay = fixedToday.toEpochDay(), completedAtEpochMillis = 200L)
         )
-        val goalId = financeRepo.createSavingsGoal(SavingsGoalDraft("Emergency", 1_000_000L))
+        val goalId = financeRepo.createSavingsGoal(SavingsGoalDraft(name = "Emergency", targetMinor = 1_000_000L))
         financeRepo.createHabitSavingsRule(HabitSavingsRuleDraft(habitId, goalId, HabitSavingsTriggerType.DAILY_COMPLETION, 5_000L, requiresConfirmation = true))
         financeRepo.createHabitSavingsRule(HabitSavingsRuleDraft(habitId, goalId, HabitSavingsTriggerType.DAILY_COMPLETION, 2_500L, requiresConfirmation = false))
 
@@ -200,7 +200,7 @@ class FinanceModuleTest {
         val cats = financeRepo.observeCategories().first()
         val foodCat = cats.first { it.name == "Food & Dining" }.id
         financeRepo.createTransaction(FinanceTransactionDraft(TransactionType.EXPENSE, 45_000L, "INR", foodCat, "Genuine Cafe", "", "UPI", "", fixedToday))
-        financeRepo.createSavingsGoal(SavingsGoalDraft("Real Goal", 500_000L))
+        financeRepo.createSavingsGoal(SavingsGoalDraft(name = "Real Goal", targetMinor = 500_000L))
 
         val demoManager = DemoDataManager(db, dateProvider)
         val loaded = demoManager.loadDemoData()

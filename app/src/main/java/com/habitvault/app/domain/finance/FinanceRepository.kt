@@ -18,13 +18,17 @@ interface FinanceRepository {
 
     suspend fun upsertBudget(draft: BudgetDraft): Long
     suspend fun deleteBudget(id: Long): Boolean
+    suspend fun copyBudgetsFromPreviousMonth(targetMonth: java.time.YearMonth): Int
 
     suspend fun createRecurringRule(draft: RecurringRuleDraft): Long
+    suspend fun updateRecurringRule(id: Long, draft: RecurringRuleDraft): Boolean
     suspend fun updateRecurringRuleStatus(id: Long, status: RecurringStatus): Boolean
     suspend fun deleteRecurringRule(id: Long): Boolean
     suspend fun processDueRecurringRules(upToDate: LocalDate): Int
 
     suspend fun createSavingsGoal(draft: SavingsGoalDraft): Long
+    suspend fun updateSavingsGoal(id: Long, draft: SavingsGoalDraft): Boolean
+    suspend fun setSavingsGoalStatus(id: Long, status: SavingsGoalStatus): Boolean
     suspend fun setSavingsGoalArchived(id: Long, archived: Boolean): Boolean
     suspend fun deleteSavingsGoal(id: Long): Boolean
     suspend fun addManualContribution(
@@ -34,6 +38,8 @@ interface FinanceRepository {
         date: LocalDate,
         note: String
     ): Long
+    suspend fun updateContribution(id: Long, amountMinor: Long, note: String): Boolean
+    suspend fun reverseContribution(id: Long): Boolean
     suspend fun confirmPendingReward(contributionId: Long): Boolean
     suspend fun dismissPendingReward(contributionId: Long): Boolean
 

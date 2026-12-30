@@ -122,7 +122,8 @@ class FinanceRepositoryImpl(
                     existing.copy(
                         limitMinor = draft.limitMinor,
                         currencyCode = draft.currencyCode,
-                        alertThresholdPercent = threshold
+                        alertThresholdPercent = threshold,
+                        rolloverEnabled = draft.rolloverEnabled
                     )
                 )
                 existing.id
@@ -133,7 +134,8 @@ class FinanceRepositoryImpl(
                         categoryId = draft.categoryId,
                         limitMinor = draft.limitMinor,
                         currencyCode = draft.currencyCode,
-                        alertThresholdPercent = threshold
+                        alertThresholdPercent = threshold,
+                        rolloverEnabled = draft.rolloverEnabled
                     )
                 )
             }
@@ -142,6 +144,32 @@ class FinanceRepositoryImpl(
 
     override suspend fun deleteBudget(id: Long): Boolean =
         financeDao.deleteBudgetById(id) > 0
+
+    override suspend fun copyBudgetsFromPreviousMonth(targetMonth: java.time.YearMonth): Int {
+        val prevYm = targetMonth.minusMonths(1).toString()
+        val targetYm = targetMonth.toString()
+        return database.withTransaction {
+            val prevBudgets = financeDao.getGenuineBudgets().filter { it.yearMonth == prevYm }
+            var copied = 0
+            for (b in prevBudgets) {
+                val existing = financeDao.findBudget(targetYm, b.categoryId, isDemo = false)
+                if (existing == null) {
+                    financeDao.insertBudget(
+                        BudgetEntity(
+                            yearMonth = targetYm,
+                            categoryId = b.categoryId,
+                            limitMinor = b.limitMinor,
+                            currencyCode = b.currencyCode,
+                            alertThresholdPercent = b.alertThresholdPercent,
+                            rolloverEnabled = b.rolloverEnabled
+                        )
+                    )
+                    copied++
+                }
+            }
+            copied
+        }
+    }
 
     override suspend fun createRecurringRule(draft: RecurringRuleDraft): Long {
         require(draft.title.isNotBlank()) { "Title is required." }
@@ -165,6 +193,26 @@ class FinanceRepositoryImpl(
                 createdAtEpochMillis = nowEpochMillis()
             )
         )
+    }
+
+    override suspend fun updateRecurringRule(id: Long, draft: RecurringRuleDraft): Boolean {
+        require(draft.title.isNotBlank()) { "Title is required." }
+        require(draft.amountMinor > 0L) { "Amount must be positive." }
+        require(draft.intervalCount >= 1) { "Interval must be at least 1." }
+        val existing = financeDao.getRecurringRuleById(id) ?: return false
+        return financeDao.updateRecurringRule(
+            existing.copy(
+                type = draft.type.key,
+                title = draft.title.trim(),
+                amountMinor = draft.amountMinor,
+                currencyCode = draft.currencyCode,
+                categoryId = draft.categoryId,
+                paymentMethod = draft.paymentMethod.trim().ifEmpty { "UPI" },
+                frequency = draft.frequency.key,
+                intervalCount = draft.intervalCount,
+                endDateEpochDay = draft.endDate?.toEpochDay()
+            )
+        ) > 0
     }
 
     override suspend fun updateRecurringRuleStatus(id: Long, status: RecurringStatus): Boolean {
@@ -228,20 +276,65 @@ class FinanceRepositoryImpl(
         return financeDao.insertSavingsGoal(
             SavingsGoalEntity(
                 name = draft.name.trim(),
+                description = draft.description.trim(),
                 targetMinor = draft.targetMinor,
                 currencyCode = draft.currencyCode,
                 targetDateEpochDay = draft.targetDate?.toEpochDay(),
                 iconKey = draft.iconKey,
                 colorKey = draft.colorKey,
+                status = com.habitvault.app.domain.finance.SavingsGoalStatus.ACTIVE.key,
                 createdAtEpochMillis = nowEpochMillis()
             )
         )
     }
 
-    override suspend fun setSavingsGoalArchived(id: Long, archived: Boolean): Boolean {
-        val goal = financeDao.getAllSavingsGoals().firstOrNull { it.id == id } ?: return false
-        return financeDao.updateSavingsGoal(goal.copy(isArchived = archived)) > 0
+    override suspend fun updateSavingsGoal(id: Long, draft: SavingsGoalDraft): Boolean {
+        require(draft.name.isNotBlank()) { "Goal name is required." }
+        require(draft.targetMinor > 0L) { "Target must be positive." }
+        val existing = financeDao.getSavingsGoalById(id) ?: return false
+        return financeDao.updateSavingsGoal(
+            existing.copy(
+                name = draft.name.trim(),
+                description = draft.description.trim(),
+                targetMinor = draft.targetMinor,
+                currencyCode = draft.currencyCode,
+                targetDateEpochDay = draft.targetDate?.toEpochDay(),
+                iconKey = draft.iconKey,
+                colorKey = draft.colorKey
+            )
+        ) > 0
     }
+
+    override suspend fun setSavingsGoalStatus(
+        id: Long,
+        status: com.habitvault.app.domain.finance.SavingsGoalStatus
+    ): Boolean {
+        val goal = financeDao.getSavingsGoalById(id) ?: return false
+        return financeDao.updateSavingsGoal(
+            goal.copy(
+                status = status.key,
+                isArchived = status == com.habitvault.app.domain.finance.SavingsGoalStatus.ARCHIVED
+            )
+        ) > 0
+    }
+
+    override suspend fun setSavingsGoalArchived(id: Long, archived: Boolean): Boolean =
+        setSavingsGoalStatus(
+            id,
+            if (archived) com.habitvault.app.domain.finance.SavingsGoalStatus.ARCHIVED
+            else com.habitvault.app.domain.finance.SavingsGoalStatus.ACTIVE
+        )
+
+    override suspend fun updateContribution(id: Long, amountMinor: Long, note: String): Boolean {
+        require(amountMinor > 0L) { "Amount must be positive." }
+        val existing = financeDao.getSavingsContributionById(id) ?: return false
+        return financeDao.updateSavingsContribution(
+            existing.copy(amountMinor = amountMinor, note = note.trim())
+        ) > 0
+    }
+
+    override suspend fun reverseContribution(id: Long): Boolean =
+        financeDao.deleteSavingsContributionById(id) > 0
 
     override suspend fun deleteSavingsGoal(id: Long): Boolean =
         financeDao.deleteSavingsGoalById(id) > 0

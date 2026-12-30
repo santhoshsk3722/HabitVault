@@ -113,17 +113,20 @@ data class BackupBudget(
     val categoryId: Long? = null,
     val limitMinor: Long,
     val currencyCode: String = "INR",
-    val alertThresholdPercent: Int = 80
+    val alertThresholdPercent: Int = 80,
+    val rolloverEnabled: Boolean = false
 )
 
 data class BackupSavingsGoal(
     val id: Long,
     val name: String,
+    val description: String = "",
     val targetMinor: Long,
     val currencyCode: String = "INR",
     val targetDateEpochDay: Long? = null,
     val iconKey: String = "star",
     val colorKey: String = "emerald",
+    val status: String = "ACTIVE",
     val isArchived: Boolean = false,
     val createdAtEpochMillis: Long
 )
@@ -193,7 +196,7 @@ data class BackupPayload(
     companion object {
         const val FORMAT_ID = "habitvault-backup"
         const val CURRENT_BACKUP_VERSION = 1
-        const val CURRENT_DB_SCHEMA_VERSION = 7
+        const val CURRENT_DB_SCHEMA_VERSION = 9
     }
 }
 

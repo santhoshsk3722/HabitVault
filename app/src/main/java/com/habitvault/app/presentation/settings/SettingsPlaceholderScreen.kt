@@ -412,7 +412,7 @@ fun SettingsPlaceholderScreen(
                         SettingsRowItem(
                             iconRes = R.drawable.ic_habit_check,
                             title = "Local-first privacy",
-                            subtitle = "Habits, routines, measurable progress, transactions, budgets, and savings goals stay on your device in Room schema v8."
+                            subtitle = "Habits, routines, measurable progress, transactions, budgets, and savings goals stay on your device in Room schema v9."
                         )
                     }
                 }

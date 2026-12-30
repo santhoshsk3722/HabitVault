@@ -145,10 +145,10 @@ class LocalBackupManager(
                 )
             },
             budgets = finBudgetEntities.map {
-                BackupBudget(it.id, it.yearMonth, it.categoryId, it.limitMinor, it.currencyCode, it.alertThresholdPercent)
+                BackupBudget(it.id, it.yearMonth, it.categoryId, it.limitMinor, it.currencyCode, it.alertThresholdPercent, it.rolloverEnabled)
             },
             savingsGoals = finGoalEntities.map {
-                BackupSavingsGoal(it.id, it.name, it.targetMinor, it.currencyCode, it.targetDateEpochDay, it.iconKey, it.colorKey, it.isArchived, it.createdAtEpochMillis)
+                BackupSavingsGoal(it.id, it.name, it.description, it.targetMinor, it.currencyCode, it.targetDateEpochDay, it.iconKey, it.colorKey, it.status, it.isArchived, it.createdAtEpochMillis)
             },
             savingsContributions = finContribEntities.map {
                 BackupSavingsContribution(it.id, it.goalId, it.type, it.amountMinor, it.currencyCode, it.dateEpochDay, it.note, it.sourceHabitId, it.sourceRuleId, it.status, it.createdAtEpochMillis)
@@ -424,14 +424,14 @@ class LocalBackupManager(
                 if (fin.budgets.isNotEmpty()) {
                     finDao.insertBudgetsStrict(
                         fin.budgets.map {
-                            BudgetEntity(it.id, it.yearMonth, it.categoryId, it.limitMinor, it.currencyCode, it.alertThresholdPercent)
+                            BudgetEntity(it.id, it.yearMonth, it.categoryId, it.limitMinor, it.currencyCode, it.alertThresholdPercent, it.rolloverEnabled)
                         }
                     )
                 }
                 if (fin.savingsGoals.isNotEmpty()) {
                     finDao.insertSavingsGoalsStrict(
                         fin.savingsGoals.map {
-                            SavingsGoalEntity(it.id, it.name, it.targetMinor, it.currencyCode, it.targetDateEpochDay, it.iconKey, it.colorKey, it.isArchived, it.createdAtEpochMillis)
+                            SavingsGoalEntity(it.id, it.name, it.description, it.targetMinor, it.currencyCode, it.targetDateEpochDay, it.iconKey, it.colorKey, it.status, it.isArchived, it.createdAtEpochMillis)
                         }
                     )
                 }

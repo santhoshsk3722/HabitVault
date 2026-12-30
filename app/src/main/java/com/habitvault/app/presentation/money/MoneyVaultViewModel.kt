@@ -12,6 +12,7 @@ import com.habitvault.app.domain.finance.FinanceAnalyticsCalculator
 import com.habitvault.app.domain.finance.FinanceCategoryType
 import com.habitvault.app.domain.finance.FinanceRepository
 import com.habitvault.app.domain.finance.FinanceTransactionDraft
+import com.habitvault.app.domain.finance.FinancialInsightsEngine
 import com.habitvault.app.domain.finance.HabitSavingsRuleDraft
 import com.habitvault.app.domain.finance.HabitSavingsTriggerType
 import com.habitvault.app.domain.finance.RecurringFrequency
@@ -19,6 +20,8 @@ import com.habitvault.app.domain.finance.RecurringRuleDraft
 import com.habitvault.app.domain.finance.RecurringStatus
 import com.habitvault.app.domain.finance.SavingsContributionType
 import com.habitvault.app.domain.finance.SavingsGoalDraft
+import com.habitvault.app.domain.finance.SavingsGoalStatus
+import com.habitvault.app.domain.finance.SpendingIntelligenceCalculator
 import com.habitvault.app.domain.finance.TransactionType
 import com.habitvault.app.domain.repository.HabitRepository
 import com.habitvault.app.domain.time.CurrentDateProvider
@@ -124,6 +127,29 @@ class MoneyVaultViewModel(
             contributions = data.contributions
         )
         val pendingRewards = data.contributions.filter { it.status == ContributionStatus.PENDING }
+        val today = currentDateProvider.currentDate.value
+        val monthStart = month.atDay(1)
+        val monthEnd = month.atEndOfMonth()
+        val intelligenceReport = SpendingIntelligenceCalculator.buildReport(
+            transactions = data.transactions,
+            categories = data.categories,
+            startDate = monthStart,
+            endDate = monthEnd,
+            comparisonMonth = month
+        )
+        val recurringOverview = SpendingIntelligenceCalculator.buildRecurringOverview(
+            rules = data.recurringRules,
+            today = today
+        )
+        val insights = FinancialInsightsEngine.generate(
+            currentMonth = month,
+            today = today,
+            transactions = data.transactions,
+            categories = data.categories,
+            budgets = data.budgets,
+            goals = overview.goalProgressList,
+            recurringRules = data.recurringRules
+        )
 
         MoneyVaultUiState(
             isLoading = false,
@@ -136,6 +162,9 @@ class MoneyVaultViewModel(
             filteredTransactions = filtered,
             pendingTransactions = pendingList,
             recurringRules = data.recurringRules,
+            recurringOverview = recurringOverview,
+            intelligenceReport = intelligenceReport,
+            financialInsights = insights,
             savingsGoals = data.goals,
             pendingRewards = pendingRewards,
             habitSavingsRules = data.habitRules,
@@ -217,7 +246,7 @@ class MoneyVaultViewModel(
         }
     }
 
-    fun saveBudget(categoryId: Long?, limitMinor: Long, alertThresholdPercent: Int) {
+    fun saveBudget(categoryId: Long?, limitMinor: Long, alertThresholdPercent: Int, rolloverEnabled: Boolean = false) {
         viewModelScope.launch {
             runCatching {
                 financeRepository.upsertBudget(
@@ -225,7 +254,8 @@ class MoneyVaultViewModel(
                         yearMonth = selectedMonthFlow.value,
                         categoryId = categoryId,
                         limitMinor = limitMinor,
-                        alertThresholdPercent = alertThresholdPercent
+                        alertThresholdPercent = alertThresholdPercent,
+                        rolloverEnabled = rolloverEnabled
                     )
                 )
             }.onSuccess { feedbackFlow.value = "Budget saved." }
@@ -233,10 +263,47 @@ class MoneyVaultViewModel(
         }
     }
 
+    fun copyBudgetsFromPreviousMonth() {
+        viewModelScope.launch {
+            runCatching { financeRepository.copyBudgetsFromPreviousMonth(selectedMonthFlow.value) }
+                .onSuccess { count ->
+                    feedbackFlow.value = if (count > 0) "Copied $count budget(s) from last month." else "No new budgets to copy from last month."
+                }
+        }
+    }
+
     fun deleteBudget(id: Long) {
         viewModelScope.launch {
             runCatching { financeRepository.deleteBudget(id) }
                 .onSuccess { feedbackFlow.value = "Budget removed." }
+        }
+    }
+
+    fun updateRecurringRule(
+        id: Long,
+        type: FinanceCategoryType,
+        title: String,
+        amountMinor: Long,
+        categoryId: Long,
+        paymentMethod: String,
+        frequency: RecurringFrequency
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                financeRepository.updateRecurringRule(
+                    id,
+                    RecurringRuleDraft(
+                        type = type,
+                        title = title,
+                        amountMinor = amountMinor,
+                        categoryId = categoryId,
+                        paymentMethod = paymentMethod,
+                        frequency = frequency,
+                        startDate = currentDateProvider.currentDate.value
+                    )
+                )
+            }.onSuccess { feedbackFlow.value = "Recurring rule updated." }
+                .onFailure { feedbackFlow.value = it.message ?: "Unable to update rule." }
         }
     }
 
@@ -282,14 +349,40 @@ class MoneyVaultViewModel(
         }
     }
 
-    fun createSavingsGoal(name: String, targetMinor: Long, targetDate: LocalDate?) {
+    fun createSavingsGoal(name: String, description: String, targetMinor: Long, targetDate: LocalDate?) {
         viewModelScope.launch {
             runCatching {
                 financeRepository.createSavingsGoal(
-                    SavingsGoalDraft(name = name, targetMinor = targetMinor, targetDate = targetDate)
+                    SavingsGoalDraft(name = name, description = description, targetMinor = targetMinor, targetDate = targetDate)
                 )
             }.onSuccess { feedbackFlow.value = "Savings goal created." }
                 .onFailure { feedbackFlow.value = it.message ?: "Unable to create goal." }
+        }
+    }
+
+    fun updateSavingsGoal(id: Long, name: String, description: String, targetMinor: Long, targetDate: LocalDate?) {
+        viewModelScope.launch {
+            runCatching {
+                financeRepository.updateSavingsGoal(
+                    id,
+                    SavingsGoalDraft(name = name, description = description, targetMinor = targetMinor, targetDate = targetDate)
+                )
+            }.onSuccess { feedbackFlow.value = "Savings goal updated." }
+                .onFailure { feedbackFlow.value = it.message ?: "Unable to update goal." }
+        }
+    }
+
+    fun setSavingsGoalStatus(id: Long, status: SavingsGoalStatus) {
+        viewModelScope.launch {
+            runCatching { financeRepository.setSavingsGoalStatus(id, status) }
+                .onSuccess { feedbackFlow.value = "Goal marked ${status.label.lowercase()}." }
+        }
+    }
+
+    fun reverseContribution(contributionId: Long) {
+        viewModelScope.launch {
+            runCatching { financeRepository.reverseContribution(contributionId) }
+                .onSuccess { feedbackFlow.value = "Contribution reversed." }
         }
     }
 

@@ -159,6 +159,15 @@ interface FinanceDao {
     @Query("SELECT COUNT(*) FROM savings_goals WHERE is_demo = 1")
     suspend fun countDemoSavingsGoals(): Int
 
+    @Query("SELECT * FROM savings_goals WHERE id = :id LIMIT 1")
+    suspend fun getSavingsGoalById(id: Long): SavingsGoalEntity?
+
+    @Query("SELECT * FROM savings_contributions WHERE id = :id LIMIT 1")
+    suspend fun getSavingsContributionById(id: Long): SavingsContributionEntity?
+
+    @Update
+    suspend fun updateSavingsContribution(item: SavingsContributionEntity): Int
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertSavingsGoal(item: SavingsGoalEntity): Long
 

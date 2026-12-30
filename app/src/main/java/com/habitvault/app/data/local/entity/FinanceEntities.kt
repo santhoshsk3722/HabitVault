@@ -129,6 +129,7 @@ data class BudgetEntity(
     @ColumnInfo(name = "limit_minor") val limitMinor: Long,
     @ColumnInfo(name = "currency_code", defaultValue = "'INR'") val currencyCode: String = "INR",
     @ColumnInfo(name = "alert_threshold_percent", defaultValue = "80") val alertThresholdPercent: Int = 80,
+    @ColumnInfo(name = "rollover_enabled", defaultValue = "0") val rolloverEnabled: Boolean = false,
     @ColumnInfo(name = "is_demo", defaultValue = "0") val isDemo: Boolean = false
 )
 
@@ -139,11 +140,14 @@ data class BudgetEntity(
 data class SavingsGoalEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val name: String,
+    @ColumnInfo(defaultValue = "''") val description: String = "",
     @ColumnInfo(name = "target_minor") val targetMinor: Long,
     @ColumnInfo(name = "currency_code", defaultValue = "'INR'") val currencyCode: String = "INR",
     @ColumnInfo(name = "target_date_epoch_day") val targetDateEpochDay: Long? = null,
     @ColumnInfo(name = "icon_key") val iconKey: String = "star",
     @ColumnInfo(name = "color_key") val colorKey: String = "emerald",
+    /** ACTIVE, PAUSED, COMPLETED, ARCHIVED */
+    @ColumnInfo(defaultValue = "'ACTIVE'") val status: String = "ACTIVE",
     @ColumnInfo(name = "is_archived", defaultValue = "0") val isArchived: Boolean = false,
     @ColumnInfo(name = "created_at_epoch_millis") val createdAtEpochMillis: Long,
     @ColumnInfo(name = "is_demo", defaultValue = "0") val isDemo: Boolean = false

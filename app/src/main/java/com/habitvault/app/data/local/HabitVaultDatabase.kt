@@ -43,7 +43,7 @@ import com.habitvault.app.data.local.entity.TransactionEntity
         HabitSavingsRuleEntity::class,
         PendingTransactionEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class HabitVaultDatabase : RoomDatabase() {
@@ -589,6 +589,15 @@ abstract class HabitVaultDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `budgets` ADD COLUMN `rollover_enabled` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `savings_goals` ADD COLUMN `description` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `savings_goals` ADD COLUMN `status` TEXT NOT NULL DEFAULT 'ACTIVE'")
+                db.execSQL("UPDATE `savings_goals` SET `status` = 'ARCHIVED' WHERE `is_archived` = 1")
+            }
+        }
+
         val SEED_CALLBACK: Callback = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
@@ -610,7 +619,8 @@ abstract class HabitVaultDatabase : RoomDatabase() {
                     MIGRATION_4_5,
                     MIGRATION_5_6,
                     MIGRATION_6_7,
-                    MIGRATION_7_8
+                    MIGRATION_7_8,
+                    MIGRATION_8_9
                 )
                 .addCallback(SEED_CALLBACK)
                 .build()

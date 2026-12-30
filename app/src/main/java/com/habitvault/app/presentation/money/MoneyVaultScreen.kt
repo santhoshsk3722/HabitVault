@@ -63,20 +63,25 @@ import com.habitvault.app.domain.detection.DetectionConfidence
 import com.habitvault.app.domain.detection.PendingConfirmationDraft
 import com.habitvault.app.domain.detection.PendingTransaction
 import com.habitvault.app.domain.finance.BudgetStatus
+import com.habitvault.app.domain.finance.CombinedInsight
 import com.habitvault.app.domain.finance.DEFAULT_PAYMENT_METHODS
 import com.habitvault.app.domain.finance.FinanceCategory
 import com.habitvault.app.domain.finance.FinanceCategoryType
 import com.habitvault.app.domain.finance.FinanceTransaction
 import com.habitvault.app.domain.finance.HabitSavingsRule
 import com.habitvault.app.domain.finance.HabitSavingsTriggerType
+import com.habitvault.app.domain.finance.InsightTone
 import com.habitvault.app.domain.finance.MoneyFormatter
 import com.habitvault.app.domain.finance.RecurringFrequency
+import com.habitvault.app.domain.finance.RecurringOverviewSummary
 import com.habitvault.app.domain.finance.RecurringRule
 import com.habitvault.app.domain.finance.RecurringStatus
 import com.habitvault.app.domain.finance.SavingsContribution
 import com.habitvault.app.domain.finance.SavingsContributionType
 import com.habitvault.app.domain.finance.SavingsGoal
 import com.habitvault.app.domain.finance.SavingsGoalProgress
+import com.habitvault.app.domain.finance.SavingsGoalStatus
+import com.habitvault.app.domain.finance.SpendingIntelligenceReport
 import com.habitvault.app.domain.finance.TransactionType
 import com.habitvault.app.domain.model.Habit
 import com.habitvault.app.presentation.common.BentoCard
@@ -109,12 +114,17 @@ fun MoneyVaultScreen(
     onSelectTypeFilter: (TransactionType?) -> Unit,
     onSaveTransaction: (Long?, TransactionType, Long, Long?, String, String, String, LocalDate) -> Unit,
     onDeleteTransaction: (Long) -> Unit,
-    onSaveBudget: (Long?, Long, Int) -> Unit,
+    onSaveBudget: (Long?, Long, Int, Boolean) -> Unit,
+    onCopyBudgetsFromPreviousMonth: () -> Unit = {},
     onDeleteBudget: (Long) -> Unit,
     onCreateRecurring: (FinanceCategoryType, String, Long, Long, String, RecurringFrequency, LocalDate) -> Unit,
+    onUpdateRecurring: (Long, FinanceCategoryType, String, Long, Long, String, RecurringFrequency) -> Unit = { _, _, _, _, _, _, _ -> },
     onSetRecurringStatus: (Long, RecurringStatus) -> Unit,
     onDeleteRecurring: (Long) -> Unit,
-    onCreateGoal: (String, Long, LocalDate?) -> Unit,
+    onCreateGoal: (String, String, Long, LocalDate?) -> Unit,
+    onUpdateGoal: (Long, String, String, Long, LocalDate?) -> Unit = { _, _, _, _, _ -> },
+    onSetGoalStatus: (Long, SavingsGoalStatus) -> Unit = { _, _ -> },
+    onReverseContribution: (Long) -> Unit = {},
     onAddContribution: (Long, SavingsContributionType, Long, String) -> Unit,
     onDeleteGoal: (Long) -> Unit,
     onConfirmReward: (Long) -> Unit,
@@ -133,8 +143,11 @@ fun MoneyVaultScreen(
     var showTxDialog by remember { mutableStateOf(false) }
     var defaultTxType by remember { mutableStateOf(TransactionType.EXPENSE) }
     var showBudgetDialog by remember { mutableStateOf(false) }
+    var editingBudget by remember { mutableStateOf<BudgetStatus?>(null) }
     var showRecurringDialog by remember { mutableStateOf(false) }
+    var editingRecurring by remember { mutableStateOf<RecurringRule?>(null) }
     var showGoalDialog by remember { mutableStateOf(false) }
+    var editingGoal by remember { mutableStateOf<SavingsGoal?>(null) }
     var contribGoal by remember { mutableStateOf<Pair<SavingsGoal, SavingsContributionType>?>(null) }
     var showHabitRuleDialog by remember { mutableStateOf(false) }
     var pendingToConfirm by remember { mutableStateOf<PendingTransaction?>(null) }
@@ -167,10 +180,11 @@ fun MoneyVaultScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            if (uiState.selectedTab != MoneyVaultTab.PENDING) {
+            if (uiState.selectedTab != MoneyVaultTab.PENDING && uiState.selectedTab != MoneyVaultTab.INSIGHTS) {
                 val fabLabel = when (uiState.selectedTab) {
                     MoneyVaultTab.TRANSACTIONS -> "Add Entry"
                     MoneyVaultTab.PENDING -> "Review"
+                    MoneyVaultTab.INSIGHTS -> "Insights"
                     MoneyVaultTab.BUDGETS -> "Set Budget"
                     MoneyVaultTab.RECURRING -> "New Rule"
                     MoneyVaultTab.SAVINGS -> "New Goal"
@@ -184,10 +198,19 @@ fun MoneyVaultScreen(
                                 defaultTxType = TransactionType.EXPENSE
                                 showTxDialog = true
                             }
-                            MoneyVaultTab.PENDING -> Unit
-                            MoneyVaultTab.BUDGETS -> showBudgetDialog = true
-                            MoneyVaultTab.RECURRING -> showRecurringDialog = true
-                            MoneyVaultTab.SAVINGS -> showGoalDialog = true
+                            MoneyVaultTab.PENDING, MoneyVaultTab.INSIGHTS -> Unit
+                            MoneyVaultTab.BUDGETS -> {
+                                editingBudget = null
+                                showBudgetDialog = true
+                            }
+                            MoneyVaultTab.RECURRING -> {
+                                editingRecurring = null
+                                showRecurringDialog = true
+                            }
+                            MoneyVaultTab.SAVINGS -> {
+                                editingGoal = null
+                                showGoalDialog = true
+                            }
                             MoneyVaultTab.HABIT_RULES -> showHabitRuleDialog = true
                         }
                     },
@@ -464,7 +487,25 @@ fun MoneyVaultScreen(
                     }
                 }
 
+                MoneyVaultTab.INSIGHTS -> {
+                    item(key = "insights_panel") {
+                        FinancialIntelligencePanel(
+                            report = uiState.intelligenceReport,
+                            recurringOverview = uiState.recurringOverview,
+                            insights = uiState.financialInsights
+                        )
+                    }
+                }
+
                 MoneyVaultTab.BUDGETS -> {
+                    item(key = "budget_rollover_action") {
+                        OutlinedButton(
+                            onClick = onCopyBudgetsFromPreviousMonth,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Copy budgets from previous month")
+                        }
+                    }
                     val m = uiState.overview?.monthSummary
                     if (m?.overallBudgetStatus == null && m?.categoryBudgetStatuses.isNullOrEmpty()) {
                         item(key = "budgets_empty") {
@@ -472,7 +513,7 @@ fun MoneyVaultScreen(
                                 Text("No budgets for ${uiState.selectedMonth.format(MonthFormatter)}", style = MaterialTheme.typography.titleMedium)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    "Set an overall monthly budget or category limits with configurable alert thresholds.",
+                                    "Set an overall monthly budget or category limits with configurable alert thresholds and optional rollover.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -481,16 +522,43 @@ fun MoneyVaultScreen(
                     } else {
                         m?.overallBudgetStatus?.let { status ->
                             item(key = "overall_budget") {
-                                BudgetStatusCard(status = status, isOverall = true, onDelete = { onDeleteBudget(status.budget.id) })
+                                BudgetStatusCard(
+                                    status = status,
+                                    isOverall = true,
+                                    onEdit = { editingBudget = status; showBudgetDialog = true },
+                                    onDelete = { onDeleteBudget(status.budget.id) }
+                                )
                             }
                         }
                         items(m?.categoryBudgetStatuses.orEmpty(), key = { "budget_${it.budget.id}" }) { status ->
-                            BudgetStatusCard(status = status, isOverall = false, onDelete = { onDeleteBudget(status.budget.id) })
+                            BudgetStatusCard(
+                                status = status,
+                                isOverall = false,
+                                onEdit = { editingBudget = status; showBudgetDialog = true },
+                                onDelete = { onDeleteBudget(status.budget.id) }
+                            )
                         }
                     }
                 }
 
                 MoneyVaultTab.RECURRING -> {
+                    uiState.recurringOverview?.let { recOv ->
+                        item(key = "rec_summary") {
+                            BentoCard(modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
+                                Text("Monthly Recurring & Subscriptions", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Est. Expenses: ${MoneyFormatter.format(recOv.activeMonthlyExpenseMinor)}", style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = HvCoral)
+                                    Text("Est. Income: ${MoneyFormatter.format(recOv.activeMonthlyIncomeMinor)}", style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = HvEmerald)
+                                }
+                                Text(
+                                    text = "${recOv.activeCount} active • ${recOv.pausedCount} paused • ${recOv.overdueItems.size} overdue",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (recOv.overdueItems.isNotEmpty()) HvAmber else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                     if (uiState.recurringRules.isEmpty()) {
                         item(key = "rec_empty") {
                             BentoCard(modifier = Modifier.fillMaxWidth()) {
@@ -509,6 +577,7 @@ fun MoneyVaultScreen(
                             RecurringRuleCard(
                                 rule = rule,
                                 categoryName = catMap[rule.categoryId]?.name ?: "Category",
+                                onEdit = { editingRecurring = rule; showRecurringDialog = true },
                                 onPauseResume = {
                                     val next = if (rule.status == RecurringStatus.ACTIVE) RecurringStatus.PAUSED else RecurringStatus.ACTIVE
                                     onSetRecurringStatus(rule.id, next)
@@ -528,7 +597,7 @@ fun MoneyVaultScreen(
                                 Text("Start a savings goal", style = MaterialTheme.typography.titleMedium)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    "Track deposits, withdrawals, and habit-linked rewards in one place.",
+                                    "Track deposits, withdrawals, contribution history, and habit-linked rewards in one place.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -540,6 +609,9 @@ fun MoneyVaultScreen(
                                 progress = progress,
                                 onDeposit = { contribGoal = progress.goal to SavingsContributionType.CONTRIBUTION },
                                 onWithdraw = { contribGoal = progress.goal to SavingsContributionType.WITHDRAWAL },
+                                onEdit = { editingGoal = progress.goal; showGoalDialog = true },
+                                onChangeStatus = { status -> onSetGoalStatus(progress.goal.id, status) },
+                                onReverseContribution = onReverseContribution,
                                 onDelete = { onDeleteGoal(progress.goal.id) }
                             )
                         }
@@ -592,33 +664,49 @@ fun MoneyVaultScreen(
 
     if (showBudgetDialog) {
         BudgetEditorDialog(
+            editing = editingBudget,
             categories = uiState.categories.filter { it.type == FinanceCategoryType.EXPENSE },
-            onSave = { catId, limitMinor, alertPct ->
-                onSaveBudget(catId, limitMinor, alertPct)
+            onSave = { catId, limitMinor, alertPct, rollover ->
+                onSaveBudget(catId, limitMinor, alertPct, rollover)
                 showBudgetDialog = false
+                editingBudget = null
             },
-            onDismiss = { showBudgetDialog = false }
+            onDismiss = { showBudgetDialog = false; editingBudget = null }
         )
     }
 
     if (showRecurringDialog) {
         RecurringEditorDialog(
+            editing = editingRecurring,
             categories = uiState.categories,
             onSave = { type, title, amountMinor, catId, method, freq, start ->
-                onCreateRecurring(type, title, amountMinor, catId, method, freq, start)
+                val cur = editingRecurring
+                if (cur != null) {
+                    onUpdateRecurring(cur.id, type, title, amountMinor, catId, method, freq)
+                } else {
+                    onCreateRecurring(type, title, amountMinor, catId, method, freq, start)
+                }
                 showRecurringDialog = false
+                editingRecurring = null
             },
-            onDismiss = { showRecurringDialog = false }
+            onDismiss = { showRecurringDialog = false; editingRecurring = null }
         )
     }
 
     if (showGoalDialog) {
         GoalEditorDialog(
-            onSave = { name, targetMinor, targetDate ->
-                onCreateGoal(name, targetMinor, targetDate)
+            editing = editingGoal,
+            onSave = { name, desc, targetMinor, targetDate ->
+                val cur = editingGoal
+                if (cur != null) {
+                    onUpdateGoal(cur.id, name, desc, targetMinor, targetDate)
+                } else {
+                    onCreateGoal(name, desc, targetMinor, targetDate)
+                }
                 showGoalDialog = false
+                editingGoal = null
             },
-            onDismiss = { showGoalDialog = false }
+            onDismiss = { showGoalDialog = false; editingGoal = null }
         )
     }
 
@@ -1025,13 +1113,121 @@ private fun TransactionRowCard(
 }
 
 @Composable
-private fun BudgetStatusCard(status: BudgetStatus, isOverall: Boolean, onDelete: () -> Unit) {
+private fun FinancialIntelligencePanel(
+    report: SpendingIntelligenceReport?,
+    recurringOverview: RecurringOverviewSummary?,
+    insights: List<CombinedInsight>
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (report == null || (report.totalIncomeMinor == 0L && report.totalNetExpenseMinor == 0L && insights.isEmpty())) {
+            BentoCard(modifier = Modifier.fillMaxWidth()) {
+                Text("No financial history for this month", style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    "Add confirmed income or expenses to see spending trends, top merchants, month-over-month deltas, and offline insights.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            return@Column
+        }
+
+        report.monthComparison?.let { cmp ->
+            GradientHeroCard(colors = listOf(HvIndigo, HvPurple), modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
+                Text("MONTH-OVER-MONTH", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Avg Daily Spend", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
+                        Text(MoneyFormatter.format(report.averageDailyExpenseMinor), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum"), color = Color.White)
+                    }
+                    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                        val deltaPct = cmp.expenseDeltaPercent
+                        Text("vs ${cmp.previousMonth}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
+                        Text(
+                            text = when {
+                                deltaPct == null -> "No prior data"
+                                deltaPct > 0 -> "+$deltaPct% spend"
+                                deltaPct < 0 -> "$deltaPct% spend"
+                                else -> "Flat spend"
+                            },
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+        }
+
+        insights.forEach { insight ->
+            val accent = when (insight.tone) {
+                InsightTone.POSITIVE -> HvEmerald
+                InsightTone.WARNING -> HvCoral
+                InsightTone.INFO -> HvTeal
+            }
+            BentoCard(modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
+                Text(insight.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = accent)
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(insight.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        if (report.topMerchants.isNotEmpty()) {
+            BentoCard(modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
+                Text("Top Merchants", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                Spacer(modifier = Modifier.height(6.dp))
+                report.topMerchants.take(5).forEach { m ->
+                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${m.merchant} (${m.transactionCount})", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(MoneyFormatter.format(m.netSpendMinor), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"), color = HvCoral)
+                    }
+                }
+            }
+        }
+
+        if (report.largestTransactions.isNotEmpty()) {
+            BentoCard(modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
+                Text("Largest Expenses", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                Spacer(modifier = Modifier.height(6.dp))
+                report.largestTransactions.take(4).forEach { tx ->
+                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(tx.merchant.ifBlank { tx.paymentMethod }, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(MoneyFormatter.format(tx.amountMinor), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"), color = HvAmber)
+                    }
+                }
+            }
+        }
+
+        recurringOverview?.let { rec ->
+            if (rec.overdueItems.isNotEmpty() || rec.upcoming30Days.isNotEmpty()) {
+                BentoCard(modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
+                    Text("Upcoming Recurring (30d)", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                    Spacer(modifier = Modifier.height(6.dp))
+                    (rec.overdueItems + rec.upcoming30Days).take(5).forEach { item ->
+                        val label = when {
+                            item.isOverdue -> "Overdue"
+                            item.daysUntilDue == 0L -> "Today"
+                            else -> "In ${item.daysUntilDue}d"
+                        }
+                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("${item.rule.title} • $label", style = MaterialTheme.typography.bodySmall, color = if (item.isOverdue) HvCoral else MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                            Text(MoneyFormatter.format(item.rule.amountMinor), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BudgetStatusCard(status: BudgetStatus, isOverall: Boolean, onEdit: () -> Unit, onDelete: () -> Unit) {
     val barColor = when {
         status.isExceeded -> HvCoral
         status.isAlertTriggered -> HvAmber
         else -> HvEmerald
     }
-    BentoCard(modifier = Modifier.fillMaxWidth()) {
+    BentoCard(modifier = Modifier.fillMaxWidth(), onClick = onEdit) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -1039,7 +1235,8 @@ private fun BudgetStatusCard(status: BudgetStatus, isOverall: Boolean, onDelete:
                     style = if (isOverall) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall
                 )
                 Text(
-                    text = "${MoneyFormatter.format(status.spentMinor)} of ${MoneyFormatter.format(status.budget.limitMinor)}",
+                    text = "${MoneyFormatter.format(status.spentMinor)} of ${MoneyFormatter.format(status.budget.limitMinor)}" +
+                        if (status.budget.rolloverEnabled) " • Rollover" else "",
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1066,7 +1263,7 @@ private fun BudgetStatusCard(status: BudgetStatus, isOverall: Boolean, onDelete:
             text = if (status.isExceeded) {
                 "Exceeded by ${MoneyFormatter.format(status.exceededMinor)}"
             } else {
-                "${MoneyFormatter.format(status.remainingMinor)} remaining • alert at ${status.budget.alertThresholdPercent}%"
+                "${MoneyFormatter.format(status.remainingMinor)} remaining • alert at ${status.budget.alertThresholdPercent}% • Tap to edit"
             },
             style = MaterialTheme.typography.labelSmall,
             color = if (status.isExceeded) HvCoral else MaterialTheme.colorScheme.onSurfaceVariant
@@ -1078,12 +1275,13 @@ private fun BudgetStatusCard(status: BudgetStatus, isOverall: Boolean, onDelete:
 private fun RecurringRuleCard(
     rule: RecurringRule,
     categoryName: String,
+    onEdit: () -> Unit,
     onPauseResume: () -> Unit,
     onCancel: () -> Unit,
     onDelete: () -> Unit
 ) {
     val accent = if (rule.type == FinanceCategoryType.INCOME) HvEmerald else HvCoral
-    BentoCard(modifier = Modifier.fillMaxWidth()) {
+    BentoCard(modifier = Modifier.fillMaxWidth(), onClick = onEdit) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(rule.title, style = MaterialTheme.typography.titleSmall)
@@ -1100,11 +1298,12 @@ private fun RecurringRuleCard(
             )
         }
         Spacer(modifier = Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Text(rule.status.label, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
             }
             Spacer(modifier = Modifier.weight(1f))
+            TextButton(onClick = onEdit) { Text("Edit") }
             if (rule.status != RecurringStatus.CANCELLED) {
                 TextButton(onClick = onPauseResume) {
                     Text(if (rule.status == RecurringStatus.ACTIVE) "Pause" else "Resume")
@@ -1121,12 +1320,19 @@ private fun SavingsGoalCard(
     progress: SavingsGoalProgress,
     onDeposit: () -> Unit,
     onWithdraw: () -> Unit,
+    onEdit: () -> Unit,
+    onChangeStatus: (SavingsGoalStatus) -> Unit,
+    onReverseContribution: (Long) -> Unit,
     onDelete: () -> Unit
 ) {
+    var showHistory by remember { mutableStateOf(false) }
     BentoCard(modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(progress.goal.name, style = MaterialTheme.typography.titleMedium)
+                Text("${progress.goal.name} • ${progress.goal.status.label}", style = MaterialTheme.typography.titleMedium)
+                if (progress.goal.description.isNotBlank()) {
+                    Text(progress.goal.description, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 Text(
                     text = "${MoneyFormatter.format(progress.confirmedSavedMinor)} / ${MoneyFormatter.format(progress.goal.targetMinor)}",
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
@@ -1147,23 +1353,59 @@ private fun SavingsGoalCard(
             trackColor = HvEmerald.copy(alpha = 0.16f),
             strokeCap = StrokeCap.Round
         )
-        if (progress.habitRewardMinor > 0L || progress.pendingMinor > 0L) {
+        val infoParts = buildList {
+            if (progress.habitRewardMinor > 0L) add("Habit rewards: ${MoneyFormatter.format(progress.habitRewardMinor)}")
+            if (progress.pendingMinor > 0L) add("Pending: ${MoneyFormatter.format(progress.pendingMinor)}")
+            progress.estimatedDaysToTarget?.let { add("~${it}d at current pace") }
+        }
+        if (infoParts.isNotEmpty()) {
             Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = buildList {
-                    if (progress.habitRewardMinor > 0L) add("Habit rewards: ${MoneyFormatter.format(progress.habitRewardMinor)}")
-                    if (progress.pendingMinor > 0L) add("Pending: ${MoneyFormatter.format(progress.pendingMinor)}")
-                }.joinToString(" • "),
-                style = MaterialTheme.typography.labelSmall,
-                color = HvTeal
-            )
+            Text(infoParts.joinToString(" • "), style = MaterialTheme.typography.labelSmall, color = HvTeal)
         }
         Spacer(modifier = Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onDeposit, modifier = Modifier.weight(1f)) { Text("+ Add") }
             OutlinedButton(onClick = onWithdraw, modifier = Modifier.weight(1f)) { Text("Withdraw") }
+            IconButton(onClick = onEdit) {
+                Icon(painterResource(R.drawable.ic_edit), contentDescription = "Edit goal")
+            }
             IconButton(onClick = onDelete) {
                 Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete goal", tint = HvCoral)
+            }
+        }
+        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = { showHistory = !showHistory }) {
+                Text(if (showHistory) "Hide history" else "History (${progress.contributions.size})")
+            }
+            if (progress.goal.status == SavingsGoalStatus.ACTIVE) {
+                TextButton(onClick = { onChangeStatus(SavingsGoalStatus.PAUSED) }) { Text("Pause") }
+                TextButton(onClick = { onChangeStatus(SavingsGoalStatus.COMPLETED) }) { Text("Complete") }
+            } else {
+                TextButton(onClick = { onChangeStatus(SavingsGoalStatus.ACTIVE) }) { Text("Resume") }
+            }
+            TextButton(onClick = { onChangeStatus(SavingsGoalStatus.ARCHIVED) }) { Text("Archive") }
+        }
+        if (showHistory && progress.contributions.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                progress.contributions.take(6).forEach { c ->
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "${c.date.format(TxDateFormatter)} • ${c.type.label}${if (c.note.isNotBlank()) " (${c.note})" else ""}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = MoneyFormatter.format(c.amountMinor),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
+                        )
+                        TextButton(onClick = { onReverseContribution(c.id) }) {
+                            Text("Reverse", color = HvCoral, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
             }
         }
     }
@@ -1283,18 +1525,20 @@ private fun TransactionEditorDialog(
 
 @Composable
 private fun BudgetEditorDialog(
+    editing: BudgetStatus? = null,
     categories: List<FinanceCategory>,
-    onSave: (Long?, Long, Int) -> Unit,
+    onSave: (Long?, Long, Int, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var selectedCatId by remember { mutableStateOf<Long?>(null) }
-    var limitText by remember { mutableStateOf("") }
-    var alertText by remember { mutableStateOf("80") }
+    var selectedCatId by remember { mutableStateOf(editing?.budget?.categoryId) }
+    var limitText by remember { mutableStateOf(editing?.let { MoneyFormatter.toPlainInputString(it.budget.limitMinor) } ?: "") }
+    var alertText by remember { mutableStateOf((editing?.budget?.alertThresholdPercent ?: 80).toString()) }
+    var rollover by remember { mutableStateOf(editing?.budget?.rolloverEnabled ?: false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Set monthly budget") },
+        title = { Text(if (editing == null) "Set monthly budget" else "Edit monthly budget") },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Scope", style = MaterialTheme.typography.labelMedium)
@@ -1320,6 +1564,10 @@ private fun BudgetEditorDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Enable rollover hint", style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = rollover, onCheckedChange = { rollover = it })
+                }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
@@ -1328,7 +1576,7 @@ private fun BudgetEditorDialog(
                 val limitMinor = MoneyFormatter.parseToMinorUnits(limitText)
                 val alert = alertText.toIntOrNull()?.coerceIn(10, 100) ?: 80
                 if (limitMinor == null) error = "Enter a valid positive limit."
-                else onSave(selectedCatId, limitMinor, alert)
+                else onSave(selectedCatId, limitMinor, alert, rollover)
             }) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
@@ -1337,21 +1585,22 @@ private fun BudgetEditorDialog(
 
 @Composable
 private fun RecurringEditorDialog(
+    editing: RecurringRule? = null,
     categories: List<FinanceCategory>,
     onSave: (FinanceCategoryType, String, Long, Long, String, RecurringFrequency, LocalDate) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var type by remember { mutableStateOf(FinanceCategoryType.EXPENSE) }
-    var title by remember { mutableStateOf("") }
-    var amountText by remember { mutableStateOf("") }
-    var frequency by remember { mutableStateOf(RecurringFrequency.MONTHLY) }
+    var type by remember { mutableStateOf(editing?.type ?: FinanceCategoryType.EXPENSE) }
+    var title by remember { mutableStateOf(editing?.title ?: "") }
+    var amountText by remember { mutableStateOf(editing?.let { MoneyFormatter.toPlainInputString(it.amountMinor) } ?: "") }
+    var frequency by remember { mutableStateOf(editing?.frequency ?: RecurringFrequency.MONTHLY) }
     val matching = categories.filter { it.type == type }
-    var catId by remember(type) { mutableStateOf(matching.firstOrNull()?.id) }
+    var catId by remember(type) { mutableStateOf(editing?.categoryId?.takeIf { id -> matching.any { it.id == id } } ?: matching.firstOrNull()?.id) }
     var error by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New recurring rule") },
+        title = { Text(if (editing == null) "New recurring rule" else "Edit recurring rule") },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1382,26 +1631,32 @@ private fun RecurringEditorDialog(
                     title.isBlank() -> error = "Title is required."
                     minor == null -> error = "Enter a valid positive amount."
                     resolvedCat == null -> error = "Select a category."
-                    else -> onSave(type, title, minor, resolvedCat, "UPI", frequency, LocalDate.now())
+                    else -> onSave(type, title, minor, resolvedCat, editing?.paymentMethod ?: "UPI", frequency, editing?.startDate ?: LocalDate.now())
                 }
-            }) { Text("Create") }
+            }) { Text(if (editing == null) "Create" else "Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
 
 @Composable
-private fun GoalEditorDialog(onSave: (String, Long, LocalDate?) -> Unit, onDismiss: () -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var targetText by remember { mutableStateOf("") }
+private fun GoalEditorDialog(
+    editing: SavingsGoal? = null,
+    onSave: (String, String, Long, LocalDate?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var name by remember { mutableStateOf(editing?.name ?: "") }
+    var description by remember { mutableStateOf(editing?.description ?: "") }
+    var targetText by remember { mutableStateOf(editing?.let { MoneyFormatter.toPlainInputString(it.targetMinor) } ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New savings goal") },
+        title = { Text(if (editing == null) "New savings goal" else "Edit savings goal") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Goal name *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Description (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = targetText, onValueChange = { targetText = it }, label = { Text("Target amount (₹) *") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
@@ -1412,9 +1667,9 @@ private fun GoalEditorDialog(onSave: (String, Long, LocalDate?) -> Unit, onDismi
                 when {
                     name.isBlank() -> error = "Goal name is required."
                     minor == null -> error = "Enter a valid positive target."
-                    else -> onSave(name, minor, null)
+                    else -> onSave(name, description, minor, editing?.targetDate)
                 }
-            }) { Text("Create") }
+            }) { Text(if (editing == null) "Create" else "Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )

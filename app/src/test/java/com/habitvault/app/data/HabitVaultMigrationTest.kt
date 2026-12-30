@@ -62,7 +62,8 @@ class HabitVaultMigrationTest {
                 HabitVaultDatabase.MIGRATION_4_5,
                 HabitVaultDatabase.MIGRATION_5_6,
                 HabitVaultDatabase.MIGRATION_6_7,
-                HabitVaultDatabase.MIGRATION_7_8
+                HabitVaultDatabase.MIGRATION_7_8,
+                HabitVaultDatabase.MIGRATION_8_9
             )
             .allowMainThreadQueries()
             .build()
@@ -160,7 +161,8 @@ class HabitVaultMigrationTest {
                 HabitVaultDatabase.MIGRATION_4_5,
                 HabitVaultDatabase.MIGRATION_5_6,
                 HabitVaultDatabase.MIGRATION_6_7,
-                HabitVaultDatabase.MIGRATION_7_8
+                HabitVaultDatabase.MIGRATION_7_8,
+                HabitVaultDatabase.MIGRATION_8_9
             )
             .allowMainThreadQueries()
             .build()
@@ -236,7 +238,8 @@ class HabitVaultMigrationTest {
                 HabitVaultDatabase.MIGRATION_4_5,
                 HabitVaultDatabase.MIGRATION_5_6,
                 HabitVaultDatabase.MIGRATION_6_7,
-                HabitVaultDatabase.MIGRATION_7_8
+                HabitVaultDatabase.MIGRATION_7_8,
+                HabitVaultDatabase.MIGRATION_8_9
             )
             .allowMainThreadQueries()
             .build()
@@ -339,7 +342,8 @@ class HabitVaultMigrationTest {
                 HabitVaultDatabase.MIGRATION_4_5,
                 HabitVaultDatabase.MIGRATION_5_6,
                 HabitVaultDatabase.MIGRATION_6_7,
-                HabitVaultDatabase.MIGRATION_7_8
+                HabitVaultDatabase.MIGRATION_7_8,
+                HabitVaultDatabase.MIGRATION_8_9
             )
             .allowMainThreadQueries()
             .build()
@@ -441,7 +445,8 @@ class HabitVaultMigrationTest {
             .addMigrations(
                 HabitVaultDatabase.MIGRATION_5_6,
                 HabitVaultDatabase.MIGRATION_6_7,
-                HabitVaultDatabase.MIGRATION_7_8
+                HabitVaultDatabase.MIGRATION_7_8,
+                HabitVaultDatabase.MIGRATION_8_9
             )
             .allowMainThreadQueries()
             .build()
@@ -517,7 +522,8 @@ class HabitVaultMigrationTest {
         )
             .addMigrations(
                 HabitVaultDatabase.MIGRATION_6_7,
-                HabitVaultDatabase.MIGRATION_7_8
+                HabitVaultDatabase.MIGRATION_7_8,
+                HabitVaultDatabase.MIGRATION_8_9
             )
             .allowMainThreadQueries()
             .build()
@@ -576,7 +582,10 @@ class HabitVaultMigrationTest {
             HabitVaultDatabase::class.java,
             dbFile.absolutePath
         )
-            .addMigrations(HabitVaultDatabase.MIGRATION_7_8)
+            .addMigrations(
+                HabitVaultDatabase.MIGRATION_7_8,
+                HabitVaultDatabase.MIGRATION_8_9
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -614,6 +623,58 @@ class HabitVaultMigrationTest {
             )
             assertTrue(id1 > 0L)
             assertEquals(-1L, dup)
+        } finally {
+            migrated.close()
+        }
+    }
+
+    @Test
+    fun migrate8To9AddsGoalDescriptionStatusAndBudgetRolloverPreservingAllV8Data() = runTest {
+        val createdAtMillis = 1_767_000_000_000L
+        createDatabaseFromExportedSchema(
+            version = 8,
+            schemaFileName = "8.json",
+            seedData = { db ->
+                db.execSQL(
+                    """
+                    INSERT INTO `finance_categories` (`id`, `name`, `type`, `icon_key`, `color_key`, `sort_order`, `is_demo`)
+                    VALUES (1, 'Shopping', 'EXPENSE', 'star', 'indigo', 0, 0)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `budgets` (`id`, `year_month`, `category_id`, `limit_minor`, `currency_code`, `alert_threshold_percent`, `is_demo`)
+                    VALUES (11, '2026-12', 1, 500000, 'INR', 80, 0)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `savings_goals` (`id`, `name`, `target_minor`, `currency_code`, `target_date_epoch_day`, `icon_key`, `color_key`, `is_archived`, `created_at_epoch_millis`, `is_demo`)
+                    VALUES (21, 'Emergency Fund', 15000000, 'INR', NULL, 'heart', 'emerald', 0, $createdAtMillis, 0),
+                           (22, 'Old Goal', 500000, 'INR', NULL, 'star', 'slate', 1, $createdAtMillis, 0)
+                    """.trimIndent()
+                )
+            }
+        )
+
+        val migrated = Room.databaseBuilder(
+            context,
+            HabitVaultDatabase::class.java,
+            dbFile.absolutePath
+        )
+            .addMigrations(HabitVaultDatabase.MIGRATION_8_9)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val budget = migrated.financeDao().getAllBudgets().first()
+            assertEquals(500_000L, budget.limitMinor)
+            assertEquals(false, budget.rolloverEnabled)
+
+            val goals = migrated.financeDao().getAllSavingsGoals().associateBy { it.id }
+            assertEquals("ACTIVE", goals[21L]?.status)
+            assertEquals("", goals[21L]?.description)
+            assertEquals("ARCHIVED", goals[22L]?.status)
         } finally {
             migrated.close()
         }

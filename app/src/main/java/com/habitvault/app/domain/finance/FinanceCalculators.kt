@@ -239,13 +239,30 @@ object FinanceAnalyticsCalculator {
             } else {
                 0f
             }
+            val confirmedDates = items
+                .filter { it.status == ContributionStatus.CONFIRMED }
+                .map { it.date }
+            val estimatedDays: Int? = if (safeConfirmed >= goal.targetMinor || confirmedDates.size < 2) {
+                null
+            } else {
+                val minD = confirmedDates.minOrNull()!!
+                val maxD = confirmedDates.maxOrNull()!!
+                val spanDays = (maxD.toEpochDay() - minD.toEpochDay()).coerceAtLeast(1L)
+                val dailyPaceMinor = safeConfirmed / spanDays
+                val remainingMinor = (goal.targetMinor - safeConfirmed).coerceAtLeast(0L)
+                if (dailyPaceMinor > 0L) {
+                    (remainingMinor / dailyPaceMinor).coerceAtMost(3650L).toInt()
+                } else null
+            }
             SavingsGoalProgress(
                 goal = goal,
                 confirmedSavedMinor = safeConfirmed,
                 pendingMinor = pending,
                 habitRewardMinor = habitRewards,
                 progressFraction = fraction,
-                percentComplete = (fraction * 100f).toInt()
+                percentComplete = (fraction * 100f).toInt(),
+                contributions = items.sortedByDescending { it.date },
+                estimatedDaysToTarget = estimatedDays
             )
         }
     }

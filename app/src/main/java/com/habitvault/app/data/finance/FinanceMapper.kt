@@ -77,17 +77,20 @@ fun BudgetEntity.toDomain(): Budget = Budget(
     limitMinor = limitMinor,
     currencyCode = currencyCode,
     alertThresholdPercent = alertThresholdPercent,
+    rolloverEnabled = rolloverEnabled,
     isDemo = isDemo
 )
 
 fun SavingsGoalEntity.toDomain(): SavingsGoal = SavingsGoal(
     id = id,
     name = name,
+    description = description,
     targetMinor = targetMinor,
     currencyCode = currencyCode,
     targetDate = targetDateEpochDay?.let { LocalDate.ofEpochDay(it) },
     iconKey = iconKey,
     colorKey = colorKey,
+    status = com.habitvault.app.domain.finance.SavingsGoalStatus.fromKey(status),
     isArchived = isArchived,
     createdAtEpochMillis = createdAtEpochMillis,
     isDemo = isDemo

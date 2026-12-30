@@ -267,3 +267,12 @@ UI transitions across Dashboard, Habits, Planner, Analytics, and the Habit Edito
 - Runs **36 self-contained scenarios** across Synthetic SMS (14), Notifications (6: PhonePe, Google Pay, Paytm, BHIM, Amazon Pay, Generic Bank), Duplicates (8, including SMS+notification & 8-way concurrency), Pending Lifecycle (5), and Finance & Isolation (3).
 - Executes inside a **disposable in-memory Room database** reusing the exact production `TransactionMessageParser`, `TransactionClassifier`, `TransactionDeduplicator`, `TransactionDetectionRepositoryImpl`, and `FinanceRepositoryImpl` — physically isolated from `habitvault.db`, backups, live budgets, analytics, and Demo Mode.
 - **Live Device Diagnostics** separately tracks real Android SMS/notification permission state and *real* event timestamps (never updated by Test Lab simulations). Zero Room migration required (remains **Room v8**).
+
+## Financial Intelligence & Planning (v0.37)
+
+- **Spending Intelligence (`Money → Insights`):** Month-over-month income/expense deltas, average daily expense, top spending categories, merchant-wise totals (refund-adjusted), largest expenses, daily/weekly trends, upcoming 30-day recurring payments, and overdue alerts.
+- **Smart Budgets:** Edit existing budgets, optional rollover hint (`budgets.rollover_enabled`), and one-tap **Copy budgets from previous month** (idempotent). Pending detected transactions never consume budgets.
+- **Savings Goals Lifecycle:** Goal description, status (`ACTIVE`, `PAUSED`, `COMPLETED`, `ARCHIVED`), edit dialog, expandable contribution history with **Reverse** action, and historical-pace estimate (only shown with ≥ 2 contributions — never fabricated projections).
+- **Recurring & Subscriptions Overview:** Monthly equivalent expense/income totals, active/paused/overdue counts, and inline rule editing.
+- **Offline-First Financial Insights Engine (`FinancialInsightsEngine`):** Deterministic insights grounded solely in actual Room data (spending deltas, top category, deduplicated budget alerts, unusually large expenses, upcoming recurring payments, factual goal progress). Zero cloud upload.
+- **Database Migration:** Pure additive Room **v8 → v9 (`MIGRATION_8_9`)** adding `budgets.rollover_enabled`, `savings_goals.description`, and `savings_goals.status` (exported schema `9.json`). Backward-compatible JSON backups preserve all new fields.
