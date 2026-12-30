@@ -45,11 +45,12 @@ class LocalBackupManager(
         val appVersionName = resolveAppVersionName()
 
         val snapshot = database.withTransaction {
-            val cats = database.habitCategoryDao().getAllCategories()
-            val rots = database.habitRoutineDao().getAllRoutines()
-            val habs = database.habitDao().getAllHabits()
-            val completionLogs = database.habitCompletionLogDao().getAllLogs()
-            val entries = database.habitProgressEntryDao().getAllEntries()
+            // Strictly exclude temporary demo data (is_demo = 1) from ordinary user backups.
+            val cats = database.habitCategoryDao().getGenuineCategories()
+            val rots = database.habitRoutineDao().getGenuineRoutines()
+            val habs = database.habitDao().getGenuineHabits()
+            val completionLogs = database.habitCompletionLogDao().getGenuineLogs()
+            val entries = database.habitProgressEntryDao().getGenuineEntries()
             listOf(cats, rots, habs, completionLogs, entries)
         }
         @Suppress("UNCHECKED_CAST")

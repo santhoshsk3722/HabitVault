@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.habitvault.app.data.backup.LocalBackupManager
+import com.habitvault.app.data.demo.DemoDataManager
 import com.habitvault.app.data.update.AppUpdateManager
 import com.habitvault.app.domain.backup.BackupParseResult
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,7 +16,8 @@ import kotlinx.coroutines.launch
 
 class SettingsViewModel(
     private val backupManager: LocalBackupManager,
-    private val appUpdateManager: AppUpdateManager? = null
+    private val appUpdateManager: AppUpdateManager? = null,
+    private val demoDataManager: DemoDataManager? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -31,6 +33,57 @@ class SettingsViewModel(
                 appUpdateManager.state.collect { updateState ->
                     _uiState.update { it.copy(updateState = updateState) }
                 }
+            }
+        }
+        refreshDemoStatus()
+    }
+
+    fun refreshDemoStatus() {
+        val manager = demoDataManager ?: return
+        viewModelScope.launch {
+            val status = manager.getStatus()
+            _uiState.update { it.copy(demoStatus = status) }
+        }
+    }
+
+    fun loadDemoData() {
+        val manager = demoDataManager ?: return
+        if (_uiState.value.isDemoBusy) return
+        _uiState.update { it.copy(isDemoBusy = true, feedbackMessage = null) }
+        viewModelScope.launch {
+            try {
+                val res = manager.loadDemoData()
+                _uiState.update { it.copy(isDemoBusy = false, demoStatus = res.status, feedbackMessage = res.message) }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isDemoBusy = false, feedbackMessage = "Demo load failed: ${e.message}") }
+            }
+        }
+    }
+
+    fun resetDemoData() {
+        val manager = demoDataManager ?: return
+        if (_uiState.value.isDemoBusy) return
+        _uiState.update { it.copy(isDemoBusy = true, feedbackMessage = null) }
+        viewModelScope.launch {
+            try {
+                val res = manager.resetDemoData()
+                _uiState.update { it.copy(isDemoBusy = false, demoStatus = res.status, feedbackMessage = res.message) }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isDemoBusy = false, feedbackMessage = "Demo reset failed: ${e.message}") }
+            }
+        }
+    }
+
+    fun removeDemoData() {
+        val manager = demoDataManager ?: return
+        if (_uiState.value.isDemoBusy) return
+        _uiState.update { it.copy(isDemoBusy = true, feedbackMessage = null) }
+        viewModelScope.launch {
+            try {
+                val res = manager.removeDemoData()
+                _uiState.update { it.copy(isDemoBusy = false, demoStatus = res.status, feedbackMessage = res.message) }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isDemoBusy = false, feedbackMessage = "Demo removal failed: ${e.message}") }
             }
         }
     }
@@ -149,12 +202,13 @@ class SettingsViewModel(
 
     class Factory(
         private val backupManager: LocalBackupManager,
-        private val appUpdateManager: AppUpdateManager? = null
+        private val appUpdateManager: AppUpdateManager? = null,
+        private val demoDataManager: DemoDataManager? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(SettingsViewModel::class.java)) {
-                return SettingsViewModel(backupManager, appUpdateManager) as T
+                return SettingsViewModel(backupManager, appUpdateManager, demoDataManager) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }

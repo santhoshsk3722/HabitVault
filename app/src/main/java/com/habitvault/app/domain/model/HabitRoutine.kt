@@ -12,7 +12,8 @@ data class HabitRoutine(
     val startTime: LocalTime,
     val endTime: LocalTime,
     val createdAtEpochMillis: Long,
-    val habitCount: Int = 0
+    val habitCount: Int = 0,
+    val isDemo: Boolean = false
 ) {
     val startMinutesOfDay: Int get() = startTime.hour * 60 + startTime.minute
     val endMinutesOfDay: Int get() = endTime.hour * 60 + endTime.minute

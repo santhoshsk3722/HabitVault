@@ -20,5 +20,7 @@ data class HabitCategoryEntity(
     @ColumnInfo(name = "color_key")
     val colorKey: String,
     @ColumnInfo(name = "sort_order")
-    val sortOrder: Int
+    val sortOrder: Int,
+    @ColumnInfo(name = "is_demo", defaultValue = "0")
+    val isDemo: Boolean = false
 )

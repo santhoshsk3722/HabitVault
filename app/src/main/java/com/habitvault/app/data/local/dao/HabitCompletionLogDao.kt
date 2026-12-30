@@ -15,6 +15,25 @@ interface HabitCompletionLogDao {
     @Query("SELECT * FROM habit_completion_logs ORDER BY id ASC")
     suspend fun getAllLogs(): List<HabitCompletionLogEntity>
 
+    @Query(
+        """
+        SELECT l.* FROM habit_completion_logs l
+        INNER JOIN habits h ON h.id = l.habit_id
+        WHERE h.is_demo = 0
+        ORDER BY l.id ASC
+        """
+    )
+    suspend fun getGenuineLogs(): List<HabitCompletionLogEntity>
+
+    @Query(
+        """
+        SELECT COUNT(*) FROM habit_completion_logs l
+        INNER JOIN habits h ON h.id = l.habit_id
+        WHERE h.is_demo = 1
+        """
+    )
+    suspend fun countDemoLogs(): Int
+
     @Query("SELECT * FROM habit_completion_logs WHERE habit_id = :habitId ORDER BY date_epoch_day DESC")
     fun observeLogsForHabit(habitId: Long): Flow<List<HabitCompletionLogEntity>>
 

@@ -22,5 +22,6 @@ data class Habit(
     val trackingType: HabitTrackingType = HabitTrackingType.STANDARD,
     val targetValueScaled: Long? = null,
     val targetUnit: String = "",
-    val targetDescription: String = ""
+    val targetDescription: String = "",
+    val isDemo: Boolean = false
 )

@@ -38,6 +38,8 @@ import androidx.navigation.navArgument
 import com.habitvault.app.core.di.AppContainer
 import com.habitvault.app.presentation.common.MotionSpec
 import com.habitvault.app.presentation.common.rememberReducedMotion
+import com.habitvault.app.presentation.ai.AiAssistantScreen
+import com.habitvault.app.presentation.ai.AiAssistantViewModel
 import com.habitvault.app.presentation.analytics.AnalyticsScreen
 import com.habitvault.app.presentation.analytics.AnalyticsViewModel
 import com.habitvault.app.presentation.categories.CategoriesScreen
@@ -56,6 +58,7 @@ import com.habitvault.app.presentation.settings.SettingsViewModel
 private const val HABIT_EDITOR_ARG_ID = "habitId"
 private const val HABIT_EDITOR_ROUTE = "habit_editor?$HABIT_EDITOR_ARG_ID={$HABIT_EDITOR_ARG_ID}"
 private const val CATEGORIES_ROUTE = "categories"
+private const val AI_ASSISTANT_ROUTE = "ai_assistant"
 
 private fun habitEditorRoute(habitId: Long? = null): String =
     if (habitId == null) "habit_editor" else "habit_editor?$HABIT_EDITOR_ARG_ID=$habitId"
@@ -198,7 +201,8 @@ fun HabitVaultNavHost(
                     onDismissProgressDialog = viewModel::dismissProgressDialog,
                     onAddProgressEntry = viewModel::addProgressEntry,
                     onUpdateProgressEntry = viewModel::updateProgressEntry,
-                    onDeleteProgressEntry = viewModel::deleteProgressEntry
+                    onDeleteProgressEntry = viewModel::deleteProgressEntry,
+                    onOpenAiAssistant = { navController.navigate(AI_ASSISTANT_ROUTE) }
                 )
             }
 
@@ -326,7 +330,8 @@ fun HabitVaultNavHost(
                 val viewModel: SettingsViewModel = viewModel(
                     factory = SettingsViewModel.Factory(
                         backupManager = appContainer.localBackupManager,
-                        appUpdateManager = appContainer.appUpdateManager
+                        appUpdateManager = appContainer.appUpdateManager,
+                        demoDataManager = appContainer.demoDataManager
                     )
                 )
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -345,7 +350,49 @@ fun HabitVaultNavHost(
                     onAwaitingInstallPermission = viewModel::markAwaitingInstallPermission,
                     onInstallLaunched = viewModel::markInstallLaunched,
                     onInstallCancelled = viewModel::handleInstallCancelled,
-                    onInstallLaunchFailed = viewModel::handleInstallLaunchFailed
+                    onInstallLaunchFailed = viewModel::handleInstallLaunchFailed,
+                    onOpenAiAssistant = { navController.navigate(AI_ASSISTANT_ROUTE) },
+                    onLoadDemoData = viewModel::loadDemoData,
+                    onResetDemoData = viewModel::resetDemoData,
+                    onRemoveDemoData = viewModel::removeDemoData
+                )
+            }
+
+            composable(AI_ASSISTANT_ROUTE) {
+                val viewModel: AiAssistantViewModel = viewModel(
+                    factory = AiAssistantViewModel.Factory(
+                        habitRepository = appContainer.habitRepository,
+                        currentDateProvider = appContainer.currentDateProvider,
+                        aiRepository = appContainer.aiRepository,
+                        generateHabitSuggestionsUseCase = appContainer.generateHabitSuggestionsUseCase,
+                        generateRoutineSuggestionsUseCase = appContainer.generateRoutineSuggestionsUseCase,
+                        generateWeeklyInsightsUseCase = appContainer.generateWeeklyInsightsUseCase,
+                        generateProductivityAdviceUseCase = appContainer.generateProductivityAdviceUseCase,
+                        saveHabitUseCase = appContainer.saveHabitUseCase,
+                        saveRoutineUseCase = appContainer.saveRoutineUseCase
+                    )
+                )
+                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+                AiAssistantScreen(
+                    uiState = uiState,
+                    onBack = { navController.popBackStack() },
+                    onSelectTab = viewModel::selectTab,
+                    onUpdatePreferences = viewModel::updatePreferences,
+                    onResetPreferences = viewModel::resetPreferences,
+                    onSaveApiKey = viewModel::saveApiKey,
+                    onRemoveApiKey = viewModel::removeApiKey,
+                    onTestConnection = viewModel::testConnection,
+                    onGenerateHabits = viewModel::generateHabits,
+                    onApproveHabit = viewModel::approveHabitSuggestion,
+                    onRejectHabit = viewModel::rejectHabitSuggestion,
+                    onGenerateRoutine = viewModel::generateRoutine,
+                    onApproveRoutine = viewModel::approveRoutineSuggestion,
+                    onRejectRoutine = viewModel::rejectRoutineSuggestion,
+                    onAskCoach = viewModel::askCoach,
+                    onGenerateWeeklySummary = viewModel::generateCloudWeeklySummary,
+                    onClearSuggestions = viewModel::clearAiSuggestions,
+                    onFeedbackShown = viewModel::consumeFeedback,
+                    onErrorShown = viewModel::consumeError
                 )
             }
 

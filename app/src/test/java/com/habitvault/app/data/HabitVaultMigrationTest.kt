@@ -58,7 +58,8 @@ class HabitVaultMigrationTest {
                 HabitVaultDatabase.MIGRATION_1_2,
                 HabitVaultDatabase.MIGRATION_2_3,
                 HabitVaultDatabase.MIGRATION_3_4,
-                HabitVaultDatabase.MIGRATION_4_5
+                HabitVaultDatabase.MIGRATION_4_5,
+                HabitVaultDatabase.MIGRATION_5_6
             )
             .allowMainThreadQueries()
             .build()
@@ -153,7 +154,8 @@ class HabitVaultMigrationTest {
             .addMigrations(
                 HabitVaultDatabase.MIGRATION_2_3,
                 HabitVaultDatabase.MIGRATION_3_4,
-                HabitVaultDatabase.MIGRATION_4_5
+                HabitVaultDatabase.MIGRATION_4_5,
+                HabitVaultDatabase.MIGRATION_5_6
             )
             .allowMainThreadQueries()
             .build()
@@ -226,7 +228,8 @@ class HabitVaultMigrationTest {
         )
             .addMigrations(
                 HabitVaultDatabase.MIGRATION_3_4,
-                HabitVaultDatabase.MIGRATION_4_5
+                HabitVaultDatabase.MIGRATION_4_5,
+                HabitVaultDatabase.MIGRATION_5_6
             )
             .allowMainThreadQueries()
             .build()
@@ -325,7 +328,10 @@ class HabitVaultMigrationTest {
             HabitVaultDatabase::class.java,
             dbFile.absolutePath
         )
-            .addMigrations(HabitVaultDatabase.MIGRATION_4_5)
+            .addMigrations(
+                HabitVaultDatabase.MIGRATION_4_5,
+                HabitVaultDatabase.MIGRATION_5_6
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -366,6 +372,82 @@ class HabitVaultMigrationTest {
             assertEquals(null, migratedRoomDb.habitProgressEntryDao().getById(entryId))
         } finally {
             migratedRoomDb.close()
+        }
+    }
+
+    @Test
+    fun migrate5To6AddsIsDemoColumnsAndPreservesAllRecords() = runTest {
+        val createdAtMillis = 1_767_000_000_000L
+        val epochDay = LocalDate.of(2026, 12, 30).toEpochDay()
+        createDatabaseFromExportedSchema(
+            version = 5,
+            schemaFileName = "5.json",
+            seedData = { db ->
+                db.execSQL(
+                    """
+                    INSERT INTO `habit_categories` (`id`, `name`, `icon_key`, `color_key`, `sort_order`)
+                    VALUES (1, 'General', 'check', 'slate', 0)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `habit_routines` (
+                        `id`, `name`, `description`, `icon_key`, `color_key`,
+                        `sort_order`, `start_time_minutes`, `end_time_minutes`, `created_at_epoch_millis`
+                    )
+                    VALUES (3, 'Evening', 'Wind down', 'moon', 'indigo', 0, 1260, 1350, $createdAtMillis)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `habits` (
+                        `id`, `name`, `description`, `is_archived`, `created_at_epoch_millis`,
+                        `category_id`, `icon_key`, `color_key`, `frequency_type`,
+                        `weekdays_mask`, `weekly_target_count`, `reminder_minutes_of_day`,
+                        `start_date_epoch_day`, `routine_id`, `routine_sort_order`,
+                        `tracking_type`, `target_value_scaled`, `target_unit`, `target_description`
+                    )
+                    VALUES (
+                        31, 'Hydrate', 'Water goal', 0, $createdAtMillis,
+                        1, 'drop', 'teal', 'DAILY',
+                        127, 7, 600, $epochDay, 3, 0,
+                        'NUMERIC', 2000000, 'ml', '2L daily'
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `habit_progress_entries` (`id`, `habit_id`, `date_epoch_day`, `value_scaled`, `note`, `created_at_epoch_millis`)
+                    VALUES (801, 31, $epochDay, 500000, 'Cup', $createdAtMillis)
+                    """.trimIndent()
+                )
+            }
+        )
+
+        val migrated = Room.databaseBuilder(
+            context,
+            HabitVaultDatabase::class.java,
+            dbFile.absolutePath
+        )
+            .addMigrations(HabitVaultDatabase.MIGRATION_5_6)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val habit = migrated.habitDao().getById(31L)!!
+            assertEquals("Hydrate", habit.name)
+            assertEquals(false, habit.isDemo)
+            assertEquals(2_000_000L, habit.targetValueScaled)
+
+            val routine = migrated.habitRoutineDao().getById(3L)!!
+            assertEquals(false, routine.isDemo)
+
+            val cat = migrated.habitCategoryDao().getById(1L)!!
+            assertEquals(false, cat.isDemo)
+
+            assertEquals(1, migrated.habitProgressEntryDao().getAllEntries().size)
+        } finally {
+            migrated.close()
         }
     }
 

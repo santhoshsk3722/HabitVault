@@ -184,3 +184,23 @@ UI transitions across Dashboard, Habits, Planner, Analytics, and the Habit Edito
   - **Analytics:** Animated progress ring overview, animated chart bars & category bars, animated heatmap selection details, and **hollow dashed bars** clearly marking upcoming future days excluded from totals.
   - **Settings:** Grouped sections (`Categories`, `Data & Backup`, `App Updates`, `Notifications & Reminders`, `Appearance`, `About` showing real installed version/build).
 - **Safety:** Zero database schema changes (remains Room **v5**), zero backup format changes, and no changes to signing or application ID.
+
+## Demo Mode & Hybrid AI Productivity Assistant (v0.31)
+
+### Temporary Demo Mode (`Settings → Demo Mode`)
+
+- **Isolation:** Room **v5 → v6 (`MIGRATION_5_6`)** adds `is_demo` (`INTEGER NOT NULL DEFAULT 0`) to `habits`, `habit_routines`, and `habit_categories`. Demo completion logs and progress entries inherit ownership via FK `ON DELETE CASCADE` on `habits(id)`. Exported schema: `app/schemas/com.habitvault.app.data.local.HabitVaultDatabase/6.json`.
+- **Dataset:** Mutex-guarded, idempotent, deterministic 30-day history ending today (zero future dates, zero reminders/notifications) with 15 habits (7 Standard, 5 Numeric, 3 Duration) and 5 routines (`Weekend Routine` intentionally empty for UI testing).
+- **Backup Exclusion:** `LocalBackupManager` strictly exports `is_demo = 0` records only; demo data is never included in user backups.
+- **Removal & Reset:** One-tap Reset or confirmed Remove deletes only `is_demo = 1` rows and refreshes Dashboard, Analytics, Planner, and widgets.
+
+### Hybrid AI Architecture (`Insights & AI Assistant`)
+
+- **Layer 1 — Local Productivity Intelligence (Offline):** Deterministic Kotlin engine (`LocalInsightEngine`) computing weekly consistency, active streaks, missed habits, measurable target attainment averages, routine completion gaps, and actionable suggestions directly from Room records. Toggleable offline.
+- **Layer 2 — Optional Cloud AI (Disabled by Default):** Provider-independent OpenAI-compatible HTTPS client (`OpenAiCompatibleCloudProvider`) supporting Habit Builder, Routine Builder, Productivity Coach, and Weekly Summary.
+- **Security & Privacy:**
+  - API credentials are encrypted using **Android Keystore (`AES/GCM/NoPadding`)**, masked in UI, never logged, and never included in backups.
+  - Strictly `https://` only with automatic redirects disabled (`instanceFollowRedirects = false`) to prevent leaking credentials to unrelated redirect hosts.
+  - Defaults to aggregated statistics only unless the user explicitly enables detailed habit sharing.
+  - All model output is treated as untrusted, validated/sanitized by `AiResponseValidator`, and never auto-saved without explicit user approval.
+  - Client-side API keys cannot be fully protected on compromised/instrumented devices; cloud requests go directly to the configured provider.

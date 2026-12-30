@@ -49,6 +49,15 @@ interface HabitDao {
     @Query("SELECT * FROM habits ORDER BY id ASC")
     suspend fun getAllHabits(): List<HabitEntity>
 
+    @Query("SELECT * FROM habits WHERE is_demo = 0 ORDER BY id ASC")
+    suspend fun getGenuineHabits(): List<HabitEntity>
+
+    @Query("SELECT COUNT(*) FROM habits WHERE is_demo = 1")
+    suspend fun countDemoHabits(): Int
+
+    @Query("DELETE FROM habits WHERE is_demo = 1")
+    suspend fun deleteDemoHabits(): Int
+
     @Query("SELECT * FROM habits WHERE id = :habitId LIMIT 1")
     suspend fun getById(habitId: Long): HabitEntity?
 

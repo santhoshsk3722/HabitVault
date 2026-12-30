@@ -28,6 +28,20 @@ interface HabitCategoryDao {
     @Query("SELECT * FROM habit_categories ORDER BY sort_order ASC, name ASC")
     suspend fun getAllCategories(): List<HabitCategoryEntity>
 
+    @Query("SELECT * FROM habit_categories WHERE is_demo = 0 ORDER BY sort_order ASC, name ASC")
+    suspend fun getGenuineCategories(): List<HabitCategoryEntity>
+
+    @Query("SELECT COUNT(*) FROM habit_categories WHERE is_demo = 1")
+    suspend fun countDemoCategories(): Int
+
+    @Query(
+        """
+        DELETE FROM habit_categories
+        WHERE is_demo = 1 AND id NOT IN (SELECT DISTINCT category_id FROM habits)
+        """
+    )
+    suspend fun deleteUnusedDemoCategories(): Int
+
     @Query("SELECT * FROM habit_categories WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): HabitCategoryEntity?
 

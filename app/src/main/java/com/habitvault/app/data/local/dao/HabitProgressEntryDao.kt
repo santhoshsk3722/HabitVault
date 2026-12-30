@@ -21,6 +21,25 @@ interface HabitProgressEntryDao {
     @Query("SELECT * FROM habit_progress_entries ORDER BY id ASC")
     suspend fun getAllEntries(): List<HabitProgressEntryEntity>
 
+    @Query(
+        """
+        SELECT e.* FROM habit_progress_entries e
+        INNER JOIN habits h ON h.id = e.habit_id
+        WHERE h.is_demo = 0
+        ORDER BY e.id ASC
+        """
+    )
+    suspend fun getGenuineEntries(): List<HabitProgressEntryEntity>
+
+    @Query(
+        """
+        SELECT COUNT(*) FROM habit_progress_entries e
+        INNER JOIN habits h ON h.id = e.habit_id
+        WHERE h.is_demo = 1
+        """
+    )
+    suspend fun countDemoEntries(): Int
+
     @Query("SELECT * FROM habit_progress_entries WHERE id = :entryId LIMIT 1")
     suspend fun getById(entryId: Long): HabitProgressEntryEntity?
 

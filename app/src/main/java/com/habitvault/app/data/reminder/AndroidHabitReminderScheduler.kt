@@ -25,6 +25,10 @@ class AndroidHabitReminderScheduler(
     override fun canScheduleExactAlarms(): Boolean = canScheduleExactAlarms(context)
 
     override fun scheduleReminder(habit: Habit) {
+        if (habit.isDemo) {
+            cancelReminder(habit.id)
+            return
+        }
         val triggerAtMillis = ReminderScheduleCalculator.computeNextTriggerMillis(
             habit = habit,
             now = nowProvider()
@@ -50,7 +54,7 @@ class AndroidHabitReminderScheduler(
 
     override fun rescheduleAll(habits: List<Habit>) {
         habits.forEach { habit ->
-            if (!habit.isArchived && habit.reminderTime != null) {
+            if (!habit.isDemo && !habit.isArchived && habit.reminderTime != null) {
                 scheduleReminder(habit)
             } else {
                 cancelReminder(habit.id)

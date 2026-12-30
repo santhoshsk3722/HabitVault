@@ -73,6 +73,7 @@ fun DashboardScreen(
     onAddProgressEntry: (Long, Long, String) -> Unit = { _, _, _ -> },
     onUpdateProgressEntry: (Long, Long, String) -> Unit = { _, _, _ -> },
     onDeleteProgressEntry: (Long) -> Unit = {},
+    onOpenAiAssistant: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Scaffold(
@@ -119,6 +120,49 @@ fun DashboardScreen(
                         activeCount = uiState.summary.totalActiveHabits,
                         completionPercent = uiState.summary.completionPercent
                     )
+                }
+            }
+
+            item(key = "ai_shortcut") {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(onClick = onOpenAiAssistant),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_habit_bolt),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Local Insights & AI Assistant",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Offline weekly analysis, goal tips & optional coach",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chevron_right),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
 

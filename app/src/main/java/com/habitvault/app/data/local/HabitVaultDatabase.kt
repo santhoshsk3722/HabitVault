@@ -25,7 +25,7 @@ import com.habitvault.app.data.local.entity.HabitRoutineEntity
         HabitCompletionLogEntity::class,
         HabitProgressEntryEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class HabitVaultDatabase : RoomDatabase() {
@@ -337,6 +337,14 @@ abstract class HabitVaultDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `habits` ADD COLUMN `is_demo` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `habit_routines` ADD COLUMN `is_demo` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `habit_categories` ADD COLUMN `is_demo` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         val SEED_CALLBACK: Callback = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
@@ -350,7 +358,7 @@ abstract class HabitVaultDatabase : RoomDatabase() {
                 HabitVaultDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .addCallback(SEED_CALLBACK)
                 .build()
         }

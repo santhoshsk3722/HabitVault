@@ -28,5 +28,7 @@ data class HabitRoutineEntity(
     @ColumnInfo(name = "end_time_minutes")
     val endTimeMinutes: Int,
     @ColumnInfo(name = "created_at_epoch_millis")
-    val createdAtEpochMillis: Long
+    val createdAtEpochMillis: Long,
+    @ColumnInfo(name = "is_demo", defaultValue = "0")
+    val isDemo: Boolean = false
 )

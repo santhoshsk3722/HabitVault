@@ -81,11 +81,16 @@ fun SettingsPlaceholderScreen(
     onInstallLaunched: () -> Unit = {},
     onInstallCancelled: () -> Unit = {},
     onInstallLaunchFailed: (String) -> Unit = {},
+    onOpenAiAssistant: () -> Unit = {},
+    onLoadDemoData: () -> Unit = {},
+    onResetDemoData: () -> Unit = {},
+    onRemoveDemoData: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var showInstallPermissionDialog by remember { mutableStateOf(false) }
+    var showRemoveDemoDialog by remember { mutableStateOf(false) }
 
     val versionInfo = remember(context) {
         try {
@@ -179,6 +184,80 @@ fun SettingsPlaceholderScreen(
                             subtitle = stringResource(R.string.settings_categories_subtitle),
                             onClick = onManageCategories
                         )
+                    }
+                }
+            }
+
+            AnimatedSection(index = 1) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SettingsSectionHeader(title = "Insights & AI Assistant")
+                    SettingsGroupCard {
+                        SettingsRowItem(
+                            iconRes = R.drawable.ic_habit_bolt,
+                            title = "Local Insights & Optional Cloud AI",
+                            subtitle = "Offline deterministic summaries, habit & routine builders, and optional Keystore-encrypted cloud AI.",
+                            onClick = onOpenAiAssistant
+                        )
+                    }
+                }
+            }
+
+            AnimatedSection(index = 1) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SettingsSectionHeader(title = "Demo Mode")
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    text = if (uiState.demoStatus.isLoaded) "Demo data loaded" else "Demo data not loaded",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (uiState.isDemoBusy) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                }
+                            }
+                            Text(
+                                text = "Demo data is temporary sample information for exploring and testing HabitVault. It is separate from your personal productivity records.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (uiState.demoStatus.isLoaded) {
+                                Text(
+                                    text = "Status: ${uiState.demoStatus.demoHabitCount} habits • ${uiState.demoStatus.demoRoutineCount} routines • ${uiState.demoStatus.demoCompletionLogCount} logs • ${uiState.demoStatus.demoProgressEntryCount} progress entries",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (!uiState.demoStatus.isLoaded) {
+                                    Button(
+                                        onClick = onLoadDemoData,
+                                        enabled = !uiState.isDemoBusy,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text("Load Demo Data") }
+                                } else {
+                                    OutlinedButton(
+                                        onClick = onResetDemoData,
+                                        enabled = !uiState.isDemoBusy,
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Reset Demo") }
+                                    Button(
+                                        onClick = { showRemoveDemoDialog = true },
+                                        enabled = !uiState.isDemoBusy,
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Remove Demo") }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -326,6 +405,31 @@ fun SettingsPlaceholderScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+
+    if (showRemoveDemoDialog) {
+        AlertDialog(
+            onDismissRequest = { showRemoveDemoDialog = false },
+            title = { Text("Remove demo data?") },
+            text = {
+                Text("This removes all temporary demo habits, routines, logs, and progress entries. Your personal records and reminders remain untouched.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRemoveDemoDialog = false
+                        onRemoveDemoData()
+                    }
+                ) {
+                    Text("Remove", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRemoveDemoDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 
     if (showInstallPermissionDialog) {

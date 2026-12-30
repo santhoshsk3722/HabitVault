@@ -45,7 +45,8 @@ fun HabitWithCategory.toDomain(): Habit = Habit(
     trackingType = HabitTrackingType.fromKey(habit.trackingType),
     targetValueScaled = habit.targetValueScaled,
     targetUnit = habit.targetUnit,
-    targetDescription = habit.targetDescription
+    targetDescription = habit.targetDescription,
+    isDemo = habit.isDemo
 )
 
 fun HabitCategoryEntity.toDomain(habitCount: Int = 0): HabitCategory = HabitCategory(
@@ -72,7 +73,8 @@ fun HabitRoutineEntity.toDomain(habitCount: Int = 0): HabitRoutine {
         startTime = LocalTime.of(safeStart / 60, safeStart % 60),
         endTime = LocalTime.of(safeEnd / 60, safeEnd % 60),
         createdAtEpochMillis = createdAtEpochMillis,
-        habitCount = habitCount
+        habitCount = habitCount,
+        isDemo = isDemo
     )
 }
 

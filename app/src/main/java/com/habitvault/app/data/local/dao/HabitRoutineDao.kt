@@ -28,6 +28,15 @@ interface HabitRoutineDao {
     @Query("SELECT * FROM habit_routines ORDER BY sort_order ASC, name ASC")
     suspend fun getAllRoutines(): List<HabitRoutineEntity>
 
+    @Query("SELECT * FROM habit_routines WHERE is_demo = 0 ORDER BY sort_order ASC, name ASC")
+    suspend fun getGenuineRoutines(): List<HabitRoutineEntity>
+
+    @Query("SELECT COUNT(*) FROM habit_routines WHERE is_demo = 1")
+    suspend fun countDemoRoutines(): Int
+
+    @Query("DELETE FROM habit_routines WHERE is_demo = 1")
+    suspend fun deleteDemoRoutines(): Int
+
     @Query("SELECT * FROM habit_routines WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): HabitRoutineEntity?
 

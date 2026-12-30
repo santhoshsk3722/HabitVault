@@ -66,5 +66,7 @@ data class HabitEntity(
     @ColumnInfo(name = "target_unit", defaultValue = "''")
     val targetUnit: String = "",
     @ColumnInfo(name = "target_description", defaultValue = "''")
-    val targetDescription: String = ""
+    val targetDescription: String = "",
+    @ColumnInfo(name = "is_demo", defaultValue = "0")
+    val isDemo: Boolean = false
 )

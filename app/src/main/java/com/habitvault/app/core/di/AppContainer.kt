@@ -1,7 +1,12 @@
 package com.habitvault.app.core.di
 
 import android.content.Context
+import com.habitvault.app.data.ai.AiCredentialStore
+import com.habitvault.app.data.ai.AiPreferencesStore
+import com.habitvault.app.data.ai.AiRepositoryImpl
+import com.habitvault.app.data.ai.OpenAiCompatibleCloudProvider
 import com.habitvault.app.data.backup.LocalBackupManager
+import com.habitvault.app.data.demo.DemoDataManager
 import com.habitvault.app.data.local.HabitVaultDatabase
 import com.habitvault.app.data.reminder.AndroidHabitReminderScheduler
 import com.habitvault.app.data.reminder.HabitNotificationHelper
@@ -11,6 +16,12 @@ import com.habitvault.app.data.update.AppUpdateManager
 import com.habitvault.app.data.update.UpdateWorkScheduler
 import com.habitvault.app.data.update.WorkManagerUpdateScheduler
 import com.habitvault.app.data.widget.GlanceHabitWidgetUpdater
+import com.habitvault.app.domain.ai.AiProvider
+import com.habitvault.app.domain.ai.AiRepository
+import com.habitvault.app.domain.ai.GenerateHabitSuggestionsUseCase
+import com.habitvault.app.domain.ai.GenerateProductivityAdviceUseCase
+import com.habitvault.app.domain.ai.GenerateRoutineSuggestionsUseCase
+import com.habitvault.app.domain.ai.GenerateWeeklyInsightsUseCase
 import com.habitvault.app.domain.reminder.HabitReminderScheduler
 import com.habitvault.app.domain.repository.HabitRepository
 import com.habitvault.app.domain.usecase.AddProgressEntryUseCase
@@ -190,5 +201,49 @@ class AppContainer(context: Context) {
 
     val deleteProgressEntryUseCase: DeleteProgressEntryUseCase by lazy {
         DeleteProgressEntryUseCase(habitRepository)
+    }
+
+    val demoDataManager: DemoDataManager by lazy {
+        DemoDataManager(
+            database = database,
+            currentDateProvider = currentDateProvider,
+            onDataChanged = { widgetUpdater.requestRefresh() }
+        )
+    }
+
+    val aiPreferencesStore: AiPreferencesStore by lazy {
+        AiPreferencesStore(context)
+    }
+
+    val aiCredentialStore: AiCredentialStore by lazy {
+        AiCredentialStore(context)
+    }
+
+    val aiProvider: AiProvider by lazy {
+        OpenAiCompatibleCloudProvider()
+    }
+
+    val aiRepository: AiRepository by lazy {
+        AiRepositoryImpl(
+            preferencesStore = aiPreferencesStore,
+            credentialStore = aiCredentialStore,
+            provider = aiProvider
+        )
+    }
+
+    val generateHabitSuggestionsUseCase: GenerateHabitSuggestionsUseCase by lazy {
+        GenerateHabitSuggestionsUseCase(aiRepository)
+    }
+
+    val generateRoutineSuggestionsUseCase: GenerateRoutineSuggestionsUseCase by lazy {
+        GenerateRoutineSuggestionsUseCase(aiRepository)
+    }
+
+    val generateWeeklyInsightsUseCase: GenerateWeeklyInsightsUseCase by lazy {
+        GenerateWeeklyInsightsUseCase(aiRepository)
+    }
+
+    val generateProductivityAdviceUseCase: GenerateProductivityAdviceUseCase by lazy {
+        GenerateProductivityAdviceUseCase(aiRepository)
     }
 }
