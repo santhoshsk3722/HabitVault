@@ -17,6 +17,10 @@ class UpdatePreferencesStore(context: Context) {
         get() = prefs.getString(KEY_DISMISSED_TAG, null)
         set(value) = prefs.edit().putString(KEY_DISMISSED_TAG, value).apply()
 
+    var dismissedAtEpochMillis: Long
+        get() = prefs.getLong(KEY_DISMISSED_AT_MS, 0L)
+        set(value) = prefs.edit().putLong(KEY_DISMISSED_AT_MS, value).apply()
+
     var lastNotifiedTagName: String?
         get() = prefs.getString(KEY_LAST_NOTIFIED_TAG, null)
         set(value) = prefs.edit().putString(KEY_LAST_NOTIFIED_TAG, value).apply()
@@ -58,10 +62,19 @@ class UpdatePreferencesStore(context: Context) {
             .apply()
     }
 
+    fun clearUpdatePromptState() {
+        prefs.edit()
+            .remove(KEY_DISMISSED_TAG)
+            .remove(KEY_DISMISSED_AT_MS)
+            .remove(KEY_LAST_NOTIFIED_TAG)
+            .apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "habitvault_app_updates"
         private const val KEY_LAST_CHECK_MS = "last_check_ms"
         private const val KEY_DISMISSED_TAG = "dismissed_tag"
+        private const val KEY_DISMISSED_AT_MS = "dismissed_at_ms"
         private const val KEY_LAST_NOTIFIED_TAG = "last_notified_tag"
         private const val KEY_DOWNLOADED_APK_PATH = "downloaded_apk_path"
         private const val KEY_DOWNLOADED_TAG = "downloaded_tag"

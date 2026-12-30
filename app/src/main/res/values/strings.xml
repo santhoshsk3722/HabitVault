@@ -211,10 +211,10 @@
     <string name="update_install_permission_body">To let you install verified HabitVault updates, allow \"Install unknown apps\" for HabitVault in Android settings. You will always confirm every update before it installs.</string>
     <string name="update_verification_digest_and_sig">Verified: SHA-256 digest &amp; HabitVault signature</string>
     <string name="update_verification_fallback_sig">Verified: Size, APK archive &amp; HabitVault signature (no GitHub digest)</string>
-    <string name="update_notification_channel_name">App updates</string>
+    <string name="update_notification_channel_name">HabitVault App Updates</string>
     <string name="update_notification_channel_description">Notifications when a new HabitVault release is available</string>
-    <string name="update_notification_title">HabitVault %1$s is available</string>
-    <string name="update_notification_body">Open Settings to review release notes and install the verified update.</string>
+    <string name="update_notification_title">New version available for update!</string>
+    <string name="update_notification_body">HabitVault %1$s is now available.\nUpdate to get the latest improvements and fixes.</string>
     <string name="update_downloading_notification_title">Downloading HabitVault %1$s</string>
     <string name="update_ready_notification_title">HabitVault %1$s is ready to install</string>
     <string name="update_ready_notification_body">Verification passed. Tap to open Settings and confirm installation.</string>

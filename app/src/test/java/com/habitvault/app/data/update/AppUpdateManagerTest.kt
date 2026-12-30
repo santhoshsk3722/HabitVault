@@ -109,6 +109,7 @@ class AppUpdateManagerTest {
     private var nowEpochMillis: Long = 1_000_000L
     private var notificationsShown = 0
     private var readyNotificationsShown = 0
+    private var cancelledNotifications = 0
 
     @Before
     fun setUp() {
@@ -116,9 +117,8 @@ class AppUpdateManagerTest {
         updatesDir = File(context.cacheDir, "updates_test_${System.nanoTime()}").apply { mkdirs() }
         prefsStore = UpdatePreferencesStore(context)
         prefsStore.clearDownloadedApkInfo()
+        prefsStore.clearUpdatePromptState()
         prefsStore.lastCheckEpochMillis = 0L
-        prefsStore.dismissedTagName = null
-        prefsStore.lastNotifiedTagName = null
         client = FakeReleaseApiClient()
         verifier = FakeApkVerifier()
         scheduler = FakeUpdateWorkScheduler()
@@ -126,6 +126,7 @@ class AppUpdateManagerTest {
         nowEpochMillis = 1_000_000L
         notificationsShown = 0
         readyNotificationsShown = 0
+        cancelledNotifications = 0
     }
 
     @After
@@ -168,7 +169,9 @@ class AppUpdateManagerTest {
             readyNotificationsShown++
             true
         },
-        cancelUpdateNotification = {}
+        cancelUpdateNotification = {
+            cancelledNotifications++
+        }
     )
 
     @Test
@@ -367,5 +370,76 @@ class AppUpdateManagerTest {
         val outcome = manager.performDownloadAndVerify(release27.tagName, release27.apkAsset)
         assertTrue(outcome is DownloadWorkOutcome.ReadyToInstall)
         assertEquals(1, readyNotificationsShown)
+    }
+
+    @Test
+    fun notificationHelperUsesExactChannelTitleBodyAndRespectsPermission() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val shadowApp = org.robolectric.Shadows.shadowOf(app)
+        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        val shadowNm = org.robolectric.Shadows.shadowOf(notificationManager)
+
+        // Permission denied -> returns false and posts nothing without throwing.
+        shadowApp.denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val release39 = sampleRelease("v0.39", 39)
+        assertFalse(UpdateNotificationHelper.showUpdateAvailableNotification(context, release39))
+        assertEquals(0, shadowNm.allNotifications.size)
+
+        // Permission granted -> channel, title, body, and PendingIntent match specification.
+        shadowApp.grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        assertTrue(UpdateNotificationHelper.showUpdateAvailableNotification(context, release39))
+        val channel = notificationManager.getNotificationChannel(UpdateNotificationHelper.CHANNEL_ID)
+        assertNotNull(channel)
+        assertEquals("HabitVault App Updates", channel!!.name.toString())
+        assertEquals(android.app.NotificationManager.IMPORTANCE_DEFAULT, channel.importance)
+
+        val posted = shadowNm.allNotifications.single()
+        assertEquals(
+            "New version available for update!",
+            posted.extras.getString(android.app.Notification.EXTRA_TITLE)
+        )
+        assertEquals(
+            "HabitVault v0.39 is now available.\nUpdate to get the latest improvements and fixes.",
+            posted.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString()
+        )
+        val shadowIntent = org.robolectric.Shadows.shadowOf(posted.contentIntent)
+        assertTrue(shadowIntent.savedIntent.getBooleanExtra(UpdateNotificationHelper.EXTRA_OPEN_SETTINGS, false))
+    }
+
+    @Test
+    fun laterDismissalRespectsCooldownVersionCodeGuardAndSuccessfulUpgradeClearsNotification() = runTest {
+        val manager = createManager()
+        val release26 = sampleRelease("v0.26", 26)
+        client.checkHandler = { ReleaseCheckResult.UpdateAvailable(release26) }
+
+        // Launch/foreground checkIfDue notifies once.
+        manager.checkIfDue(autoDownload = false)
+        assertEquals(1, notificationsShown)
+        assertEquals("v0.26", prefsStore.lastNotifiedTagName)
+
+        // Selecting Later cancels notification and suppresses re-notification within 72h.
+        manager.dismissAvailableUpdate()
+        assertEquals(1, cancelledNotifications)
+        nowEpochMillis += UpdateConstants.FOREGROUND_CHECK_THROTTLE_MILLIS + 1_000L
+        manager.checkIfDue(autoDownload = false)
+        assertEquals(1, notificationsShown)
+
+        // After 72h reminder cooldown expires, re-notifies once.
+        nowEpochMillis += UpdateConstants.REMINDER_COOLDOWN_MILLIS
+        manager.checkIfDue(autoDownload = false)
+        assertEquals(2, notificationsShown)
+
+        // versionCode guard rejects release if installed versionCode >= release versionCode.
+        installedVersion = "0.26" to 26_000L
+        nowEpochMillis += UpdateConstants.FOREGROUND_CHECK_THROTTLE_MILLIS + 1_000L
+        val guarded = manager.checkIfDue(autoDownload = false)
+        assertTrue(guarded is ReleaseCheckResult.UpToDate)
+        assertEquals(2, notificationsShown)
+
+        // Launching after upgrade clears previous notification and prompt state even without pendingInstallTagName.
+        prefsStore.lastNotifiedTagName = "v0.26"
+        manager.confirmInstalledVersionOnLaunch()
+        assertNull(prefsStore.lastNotifiedTagName)
+        assertTrue(cancelledNotifications >= 2)
     }
 }

@@ -17,6 +17,7 @@ object UpdateConstants {
 
     const val PERIODIC_CHECK_HOURS = 6L
     const val FOREGROUND_CHECK_THROTTLE_MILLIS = 6L * 60L * 60L * 1_000L // 6 hours
+    const val REMINDER_COOLDOWN_MILLIS = 72L * 60L * 60L * 1_000L // 72 hours after selecting Later
     const val MAX_DOWNLOAD_RETRIES = 3
 }
 
@@ -40,6 +41,8 @@ data class SemanticVersion(
             else -> 0
         }
     }
+
+    fun toVersionCode(): Long = major * 1_000_000L + minor * 1_000L + patch
 }
 
 data class GitHubReleaseAsset(

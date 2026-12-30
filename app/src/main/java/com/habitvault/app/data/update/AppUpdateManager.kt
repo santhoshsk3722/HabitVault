@@ -64,14 +64,21 @@ class AppUpdateManager(
         val (installedName, installedCode) = installedVersionProvider()
         val pendingTag = preferencesStore.pendingInstallTagName ?: preferencesStore.downloadedTagName
         val pendingVersion = pendingTag?.let { AppVersionParser.parseReleaseVersion(it) }
+        val notifiedTag = preferencesStore.lastNotifiedTagName
+        val notifiedVersion = notifiedTag?.let { AppVersionParser.parseReleaseVersion(it) }
         val installedVersion = AppVersionParser.parseInstalledVersion(installedName)
 
         var upgradedTo: String? = null
-        if (pendingVersion != null && installedVersion != null && installedVersion >= pendingVersion) {
-            upgradedTo = pendingTag
+        val matchedPending = pendingVersion != null && installedVersion != null && installedVersion >= pendingVersion
+        val matchedNotified = notifiedVersion != null && (
+            (installedVersion != null && installedVersion >= notifiedVersion) ||
+                (installedCode > 1L && installedCode >= notifiedVersion.toVersionCode())
+            )
+        if (matchedPending || matchedNotified) {
+            upgradedTo = if (matchedPending) pendingTag else notifiedTag
             cleanupAllUpdateFiles()
             preferencesStore.clearDownloadedApkInfo()
-            preferencesStore.dismissedTagName = null
+            preferencesStore.clearUpdatePromptState()
             cancelUpdateNotification()
         } else {
             // Rehydrate previously verified APK if it still exists on disk.
@@ -109,12 +116,15 @@ class AppUpdateManager(
         }
     }
 
-    suspend fun checkIfDue(autoDownload: Boolean = true): ReleaseCheckResult? {
+    suspend fun checkIfDue(
+        autoDownload: Boolean = true,
+        showNotification: Boolean = true
+    ): ReleaseCheckResult? {
         val elapsed = nowMillis() - preferencesStore.lastCheckEpochMillis
         if (preferencesStore.lastCheckEpochMillis > 0L && elapsed < UpdateConstants.FOREGROUND_CHECK_THROTTLE_MILLIS) {
             return null
         }
-        return checkForUpdates(isManual = false, showNotification = false, autoDownload = autoDownload)
+        return checkForUpdates(isManual = false, showNotification = showNotification, autoDownload = autoDownload)
     }
 
     suspend fun checkForUpdates(
@@ -146,9 +156,34 @@ class AppUpdateManager(
                     val checkedAt = nowMillis()
                     preferencesStore.lastCheckEpochMillis = checkedAt
                     val release = result.release
-                    val isDismissed = !isManual && preferencesStore.dismissedTagName == release.tagName
-                    if (isManual && preferencesStore.dismissedTagName == release.tagName) {
+                    val releaseVersionCode = release.version.toVersionCode()
+                    if (installedCode > 1L && releaseVersionCode <= installedCode) {
+                        cleanupAllUpdateFiles()
+                        preferencesStore.clearDownloadedApkInfo()
+                        preferencesStore.clearUpdatePromptState()
+                        cancelUpdateNotification()
+                        _state.update {
+                            it.copy(
+                                status = UpdateStatus.UP_TO_DATE,
+                                availableRelease = null,
+                                isPromptDismissed = false,
+                                lastCheckEpochMillis = checkedAt,
+                                errorMessage = null,
+                                statusMessage = "You're on the latest version (v$installedName)."
+                            )
+                        }
+                        return ReleaseCheckResult.UpToDate(release.tagName)
+                    }
+
+                    val isSameDismissedTag = preferencesStore.dismissedTagName == release.tagName
+                    val cooldownExpired = checkedAt - preferencesStore.dismissedAtEpochMillis >= UpdateConstants.REMINDER_COOLDOWN_MILLIS
+                    val isDismissed = !isManual && isSameDismissedTag && !cooldownExpired
+                    if (isManual || (isSameDismissedTag && cooldownExpired)) {
                         preferencesStore.dismissedTagName = null
+                        preferencesStore.dismissedAtEpochMillis = 0L
+                        if (isSameDismissedTag && cooldownExpired && preferencesStore.lastNotifiedTagName == release.tagName) {
+                            preferencesStore.lastNotifiedTagName = null
+                        }
                     }
 
                     // Keep READY_TO_INSTALL state if this exact release is already downloaded and verified.
@@ -189,6 +224,8 @@ class AppUpdateManager(
                     preferencesStore.lastCheckEpochMillis = checkedAt
                     cleanupAllUpdateFiles()
                     preferencesStore.clearDownloadedApkInfo()
+                    preferencesStore.clearUpdatePromptState()
+                    cancelUpdateNotification()
                     _state.update {
                         it.copy(
                             status = UpdateStatus.UP_TO_DATE,
@@ -251,6 +288,7 @@ class AppUpdateManager(
     fun dismissAvailableUpdate() {
         val tag = _state.value.availableRelease?.tagName ?: return
         preferencesStore.dismissedTagName = tag
+        preferencesStore.dismissedAtEpochMillis = nowMillis()
         cancelUpdateNotification()
         _state.update {
             it.copy(

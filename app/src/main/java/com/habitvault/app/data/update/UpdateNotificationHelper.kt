@@ -49,10 +49,19 @@ object UpdateNotificationHelper {
         ensureChannel(context)
         if (!HabitNotificationHelper.hasNotificationPermission(context)) return false
 
+        val versionLabel = if (release.tagName.startsWith("v", ignoreCase = true)) {
+            release.tagName
+        } else {
+            "v${release.tagName}"
+        }
+        val title = context.getString(R.string.update_notification_title)
+        val body = context.getString(R.string.update_notification_body, versionLabel)
+
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notifications)
-            .setContentTitle(context.getString(R.string.update_notification_title, release.tagName))
-            .setContentText(context.getString(R.string.update_notification_body))
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .setContentIntent(openSettingsPendingIntent(context, NOTIFICATION_ID))
