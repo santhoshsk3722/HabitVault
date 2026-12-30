@@ -97,6 +97,7 @@ fun SettingsPlaceholderScreen(
     detectionPreferences: DetectionPreferences? = null,
     onUpdateDetectionPreferences: ((DetectionPreferences) -> DetectionPreferences) -> Unit = {},
     onClearPendingDetections: () -> Unit = {},
+    onOpenDetectionTestLab: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -422,7 +423,8 @@ fun SettingsPlaceholderScreen(
                     TransactionDetectionSettingsCard(
                         preferences = detectionPreferences,
                         onUpdate = onUpdateDetectionPreferences,
-                        onClearPending = onClearPendingDetections
+                        onClearPending = onClearPendingDetections,
+                        onOpenTestLab = onOpenDetectionTestLab
                     )
                 }
             }
@@ -758,7 +760,8 @@ private fun AppUpdateCard(
 private fun TransactionDetectionSettingsCard(
     preferences: DetectionPreferences,
     onUpdate: ((DetectionPreferences) -> DetectionPreferences) -> Unit,
-    onClearPending: () -> Unit
+    onClearPending: () -> Unit,
+    onOpenTestLab: () -> Unit
 ) {
     val context = LocalContext.current
     var smsGranted by remember { mutableStateOf(DetectionPermissionsHelper.hasSmsPermission(context)) }
@@ -898,6 +901,12 @@ private fun TransactionDetectionSettingsCard(
                         onClick = { showClearDialog = true },
                         modifier = Modifier.weight(1f)
                     ) { Text("Clear pending", maxLines = 1) }
+                }
+                Button(
+                    onClick = onOpenTestLab,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Open Test Lab (Isolated Sandbox)")
                 }
             }
         }

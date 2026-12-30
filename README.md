@@ -260,3 +260,10 @@ UI transitions across Dashboard, Habits, Planner, Analytics, and the Habit Edito
   - `SmsTransactionDetector` (`RECEIVE_SMS`, no `READ_SMS`): processes newly delivered SMS broadcasts only after explicit opt-in in **Settings → Smart Transaction Detection**. Note: `RECEIVE_SMS` is restricted on Google Play and is intended for HabitVault's direct GitHub Releases APK distribution.
   - `NotificationTransactionDetector` (`NotificationListenerService`): listens only to user-selected payment/bank apps (PhonePe, Google Pay, Paytm, BHIM, Amazon Pay, CRED, HDFC, ICICI, SBI YONO, Axis, Kotak) after explicit Notification Access approval. Includes Samsung One UI battery guidance (**Unrestricted** / exclude from Sleeping apps).
 - **Backup & Demo Isolation:** Staging `pending_transactions` are strictly excluded from user JSON backups, and Demo Mode pending candidates carry `is_demo = 1`.
+
+## In-App Smart Transaction Detection Test Lab (v0.36)
+
+- Accessible at **Settings → Smart Transaction Detection → Open Test Lab (Isolated Sandbox)**.
+- Runs **36 self-contained scenarios** across Synthetic SMS (14), Notifications (6: PhonePe, Google Pay, Paytm, BHIM, Amazon Pay, Generic Bank), Duplicates (8, including SMS+notification & 8-way concurrency), Pending Lifecycle (5), and Finance & Isolation (3).
+- Executes inside a **disposable in-memory Room database** reusing the exact production `TransactionMessageParser`, `TransactionClassifier`, `TransactionDeduplicator`, `TransactionDetectionRepositoryImpl`, and `FinanceRepositoryImpl` — physically isolated from `habitvault.db`, backups, live budgets, analytics, and Demo Mode.
+- **Live Device Diagnostics** separately tracks real Android SMS/notification permission state and *real* event timestamps (never updated by Test Lab simulations). Zero Room migration required (remains **Room v8**).

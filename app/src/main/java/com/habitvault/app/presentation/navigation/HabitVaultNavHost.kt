@@ -46,6 +46,7 @@ import com.habitvault.app.domain.finance.FinanceOverview
 import com.habitvault.app.domain.finance.TransactionType
 import com.habitvault.app.presentation.common.LocalMotionConfig
 import com.habitvault.app.presentation.common.MotionSpec
+import com.habitvault.app.presentation.detection.DetectionTestLabScreen
 import com.habitvault.app.presentation.money.MoneyVaultScreen
 import com.habitvault.app.presentation.money.MoneyVaultViewModel
 import com.habitvault.app.presentation.settings.AppearanceSettingsScreen
@@ -74,6 +75,7 @@ private const val CATEGORIES_ROUTE = "categories"
 private const val AI_ASSISTANT_ROUTE = "ai_assistant"
 private const val WEEKLY_REVIEW_ROUTE = "weekly_review"
 private const val APPEARANCE_SETTINGS_ROUTE = "appearance_settings"
+private const val TEST_LAB_ROUTE = "detection_test_lab"
 
 private fun habitEditorRoute(habitId: Long? = null): String =
     if (habitId == null) "habit_editor" else "habit_editor?$HABIT_EDITOR_ARG_ID=$habitId"
@@ -484,7 +486,17 @@ fun HabitVaultNavHost(
                         coroutineScope.launch(Dispatchers.IO) {
                             appContainer.transactionDetectionRepository.clearAllPending()
                         }
-                    }
+                    },
+                    onOpenDetectionTestLab = { navController.navigate(TEST_LAB_ROUTE) }
+                )
+            }
+
+            composable(TEST_LAB_ROUTE) {
+                val detectionPrefs by appContainer.detectionPreferencesStore.preferences.collectAsStateWithLifecycle()
+                DetectionTestLabScreen(
+                    engine = appContainer.detectionTestLabEngine,
+                    detectionPreferences = detectionPrefs,
+                    onBack = { navController.popBackStack() }
                 )
             }
 

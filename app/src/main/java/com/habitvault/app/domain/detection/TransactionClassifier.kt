@@ -9,7 +9,7 @@ object TransactionClassifier {
         RegexOption.IGNORE_CASE
     )
     private val TRANSFER_REGEX = Regex(
-        "\\b(self[-\\s]?transfer|own\\s+account|to\\s+own\\s+a/?c|internal\\s+transfer|a/?c\\s+to\\s+a/?c|moved\\s+to\\s+savings|transferred\\s+to\\s+savings|between\\s+(?:your|own)\\s+accounts?|credit\\s+card\\s+bill\\s+pay(?:ment)?)\\b",
+        "\\b(self[-\\s]?transfer|own\\s+account|to\\s+own\\s+a/?c|internal\\s+transfer|a/?c\\s+to\\s+a/?c|transferred\\s+to\\s+(?:account|a/?c|own)|moved\\s+to\\s+savings|transferred\\s+to\\s+savings|between\\s+(?:your|own)\\s+accounts?|credit\\s+card\\s+bill\\s+pay(?:ment)?)\\b",
         RegexOption.IGNORE_CASE
     )
     private val INCOME_REGEX = Regex(

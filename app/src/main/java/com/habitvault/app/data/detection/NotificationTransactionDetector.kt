@@ -48,7 +48,8 @@ class NotificationTransactionDetector : NotificationListenerService() {
                 appDisplayName = displayName,
                 title = title,
                 text = body,
-                timestampMillis = postedAt
+                timestampMillis = postedAt,
+                isRealAndroidEvent = true
             )
         }
     }

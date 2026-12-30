@@ -36,7 +36,8 @@ class SmsTransactionDetector : BroadcastReceiver() {
                     app.container.pendingTransactionManager.processIncomingSms(
                         sender = sender,
                         body = combinedBody,
-                        timestampMillis = timestamp
+                        timestampMillis = timestamp,
+                        isRealAndroidEvent = true
                     )
                 }
             } finally {

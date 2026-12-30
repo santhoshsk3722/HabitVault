@@ -9,6 +9,7 @@ import com.habitvault.app.data.ai.WeeklyReviewDismissalStore
 import com.habitvault.app.data.backup.LocalBackupManager
 import com.habitvault.app.data.demo.DemoDataManager
 import com.habitvault.app.data.detection.DetectionPreferencesStore
+import com.habitvault.app.data.detection.DetectionTestLabEngine
 import com.habitvault.app.data.detection.PendingTransactionManager
 import com.habitvault.app.data.detection.TransactionDetectionRepositoryImpl
 import com.habitvault.app.data.finance.FinanceRepositoryImpl
@@ -86,6 +87,10 @@ class AppContainer(context: Context) {
             preferencesStore = detectionPreferencesStore,
             detectionRepository = transactionDetectionRepository
         )
+    }
+
+    val detectionTestLabEngine: DetectionTestLabEngine by lazy {
+        DetectionTestLabEngine(context = appContext)
     }
 
     private fun handleHabitCompletedToday(habitId: Long) {

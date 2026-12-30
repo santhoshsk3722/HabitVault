@@ -31,7 +31,7 @@ object TransactionMessageParser {
     )
 
     private val AMOUNT_REGEX = Regex(
-        "(?<symbol>₹|Rs\\.?|INR|USD|\\$|EUR|€|GBP|£)\\s*(?<value>[0-9]{1,3}(?:,[0-9]{2,3})*(?:\\.[0-9]{1,2})?|[0-9]+(?:\\.[0-9]{1,2})?)",
+        "(?<symbol>₹|Rs\\.?|INR|USD|\\$|EUR|€|GBP|£)\\s*(?<value>(?:[0-9]{1,3}(?:,[0-9]{2,3})+|[0-9]+)(?:\\.[0-9]{1,2})?)(?![0-9])",
         RegexOption.IGNORE_CASE
     )
 

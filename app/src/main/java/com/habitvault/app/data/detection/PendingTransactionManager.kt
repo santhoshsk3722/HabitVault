@@ -20,7 +20,8 @@ class PendingTransactionManager(
     suspend fun processIncomingSms(
         sender: String,
         body: String,
-        timestampMillis: Long
+        timestampMillis: Long,
+        isRealAndroidEvent: Boolean = false
     ): DetectionIngestResult {
         val prefs = preferencesStore.read()
         if (!prefs.isSmsActive) return DetectionIngestResult.PausedOrDisabled
@@ -32,7 +33,11 @@ class PendingTransactionManager(
             sourcePackage = sender.take(24),
             receivedAtEpochMillis = timestampMillis,
             zoneId = zoneIdProvider()
-        ) ?: return DetectionIngestResult.FilteredOut
+        )
+        if (isRealAndroidEvent) {
+            preferencesStore.recordRealSmsEvent(timestampMillis, parsed = candidate != null)
+        }
+        if (candidate == null) return DetectionIngestResult.FilteredOut
 
         val result = detectionRepository.ingestCandidate(candidate)
         if (result is DetectionIngestResult.Created && prefs.notifyOnDetection) {
@@ -53,7 +58,8 @@ class PendingTransactionManager(
         appDisplayName: String,
         title: String,
         text: String,
-        timestampMillis: Long
+        timestampMillis: Long,
+        isRealAndroidEvent: Boolean = false
     ): DetectionIngestResult {
         val prefs = preferencesStore.read()
         if (!prefs.isNotificationActive) return DetectionIngestResult.PausedOrDisabled
@@ -67,7 +73,11 @@ class PendingTransactionManager(
             sourcePackage = packageName,
             receivedAtEpochMillis = timestampMillis,
             zoneId = zoneIdProvider()
-        ) ?: return DetectionIngestResult.FilteredOut
+        )
+        if (isRealAndroidEvent) {
+            preferencesStore.recordRealNotificationEvent(timestampMillis, parsed = candidate != null)
+        }
+        if (candidate == null) return DetectionIngestResult.FilteredOut
 
         val result = detectionRepository.ingestCandidate(candidate)
         if (result is DetectionIngestResult.Created && prefs.notifyOnDetection) {
