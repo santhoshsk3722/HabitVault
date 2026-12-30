@@ -47,6 +47,8 @@ import com.habitvault.app.domain.finance.TransactionType
 import com.habitvault.app.presentation.common.LocalMotionConfig
 import com.habitvault.app.presentation.common.MotionSpec
 import com.habitvault.app.presentation.detection.DetectionTestLabScreen
+import com.habitvault.app.presentation.testcentre.TestCentreScreen
+import com.habitvault.app.presentation.testcentre.TestCentreViewModel
 import com.habitvault.app.presentation.money.MoneyVaultScreen
 import com.habitvault.app.presentation.money.MoneyVaultViewModel
 import com.habitvault.app.presentation.settings.AppearanceSettingsScreen
@@ -76,6 +78,7 @@ private const val AI_ASSISTANT_ROUTE = "ai_assistant"
 private const val WEEKLY_REVIEW_ROUTE = "weekly_review"
 private const val APPEARANCE_SETTINGS_ROUTE = "appearance_settings"
 private const val TEST_LAB_ROUTE = "detection_test_lab"
+private const val TEST_CENTRE_ROUTE = "test_centre"
 
 private fun habitEditorRoute(habitId: Long? = null): String =
     if (habitId == null) "habit_editor" else "habit_editor?$HABIT_EDITOR_ARG_ID=$habitId"
@@ -492,7 +495,32 @@ fun HabitVaultNavHost(
                             appContainer.transactionDetectionRepository.clearAllPending()
                         }
                     },
-                    onOpenDetectionTestLab = { navController.navigate(TEST_LAB_ROUTE) }
+                    onOpenDetectionTestLab = { navController.navigate(TEST_LAB_ROUTE) },
+                    onOpenTestCentre = { navController.navigate(TEST_CENTRE_ROUTE) }
+                )
+            }
+
+            composable(TEST_CENTRE_ROUTE) {
+                val testCentreVm: TestCentreViewModel = viewModel(
+                    factory = TestCentreViewModel.Factory(
+                        engine = appContainer.testCentreEngine,
+                        deviceValidationStore = appContainer.deviceValidationStore
+                    )
+                )
+                val tcState by testCentreVm.uiState.collectAsStateWithLifecycle()
+                TestCentreScreen(
+                    uiState = tcState,
+                    onSelectTab = testCentreVm::selectTab,
+                    onSelectCategory = testCentreVm::selectCategory,
+                    onRunAll = testCentreVm::runAll,
+                    onRunSingle = testCentreVm::runSingle,
+                    onRerunFailed = testCentreVm::rerunFailed,
+                    onCancelRun = testCentreVm::cancelRun,
+                    onUpdateDeviceCheck = testCentreVm::updateDeviceCheckStatus,
+                    onResetDeviceChecks = testCentreVm::resetDeviceChecks,
+                    onExportReport = testCentreVm::exportDiagnosticReport,
+                    onFeedbackShown = testCentreVm::consumeFeedback,
+                    onBack = { navController.popBackStack() }
                 )
             }
 

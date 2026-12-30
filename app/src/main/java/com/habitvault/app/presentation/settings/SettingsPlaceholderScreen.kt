@@ -98,6 +98,7 @@ fun SettingsPlaceholderScreen(
     onUpdateDetectionPreferences: ((DetectionPreferences) -> DetectionPreferences) -> Unit = {},
     onClearPendingDetections: () -> Unit = {},
     onOpenDetectionTestLab: () -> Unit = {},
+    onOpenTestCentre: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -419,6 +420,19 @@ fun SettingsPlaceholderScreen(
             }
 
             if (detectionPreferences != null) {
+                AnimatedSection(index = 5) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SettingsSectionHeader(title = "Diagnostics")
+                        SettingsGroupCard {
+                            SettingsRowItem(
+                                iconRes = R.drawable.ic_habit_check,
+                                title = "Test Centre",
+                                subtitle = "Run on-device diagnostics, track 23 S24 device checks, and export a privacy-safe report.",
+                                onClick = onOpenTestCentre
+                            )
+                        }
+                    }
+                }
                 AnimatedSection(index = 5) {
                     TransactionDetectionSettingsCard(
                         preferences = detectionPreferences,

@@ -242,11 +242,16 @@ object FinanceAnalyticsCalculator {
             val confirmedDates = items
                 .filter { it.status == ContributionStatus.CONFIRMED }
                 .map { it.date }
-            val estimatedDays: Int? = if (safeConfirmed >= goal.targetMinor || confirmedDates.size < 2) {
+            val minD = confirmedDates.minOrNull()
+            val maxD = confirmedDates.maxOrNull()
+            val estimatedDays: Int? = if (
+                safeConfirmed >= goal.targetMinor ||
+                minD == null ||
+                maxD == null ||
+                minD == maxD
+            ) {
                 null
             } else {
-                val minD = confirmedDates.minOrNull()!!
-                val maxD = confirmedDates.maxOrNull()!!
                 val spanDays = (maxD.toEpochDay() - minD.toEpochDay()).coerceAtLeast(1L)
                 val dailyPaceMinor = safeConfirmed / spanDays
                 val remainingMinor = (goal.targetMinor - safeConfirmed).coerceAtLeast(0L)

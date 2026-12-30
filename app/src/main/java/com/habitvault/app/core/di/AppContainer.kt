@@ -11,6 +11,8 @@ import com.habitvault.app.data.demo.DemoDataManager
 import com.habitvault.app.data.detection.DetectionPreferencesStore
 import com.habitvault.app.data.detection.DetectionTestLabEngine
 import com.habitvault.app.data.detection.PendingTransactionManager
+import com.habitvault.app.data.testcentre.DeviceValidationStore
+import com.habitvault.app.data.testcentre.TestCentreEngine
 import com.habitvault.app.data.detection.TransactionDetectionRepositoryImpl
 import com.habitvault.app.data.finance.FinanceRepositoryImpl
 import com.habitvault.app.data.settings.AppearancePreferencesStore
@@ -91,6 +93,18 @@ class AppContainer(context: Context) {
 
     val detectionTestLabEngine: DetectionTestLabEngine by lazy {
         DetectionTestLabEngine(context = appContext)
+    }
+
+    val deviceValidationStore: DeviceValidationStore by lazy {
+        DeviceValidationStore(context = appContext)
+    }
+
+    val testCentreEngine: TestCentreEngine by lazy {
+        TestCentreEngine(
+            context = appContext,
+            realDatabase = database,
+            detectionLabEngine = detectionTestLabEngine
+        )
     }
 
     private fun handleHabitCompletedToday(habitId: Long) {

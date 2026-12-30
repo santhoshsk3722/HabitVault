@@ -710,21 +710,34 @@ object BackupJsonCodec {
                     }
                 }
                 val budgetList = mutableListOf<BackupBudget>()
+                val budgetIds = mutableSetOf<Long>()
                 finObj.optJSONArray("budgets")?.let { arr ->
                     for (i in 0 until arr.length()) {
                         val o = arr.getJSONObject(i)
+                        val bId = o.getLong("id")
+                        if (bId <= 0L || !budgetIds.add(bId)) {
+                            return BackupParseResult.Failure("Invalid or duplicate budget ID: $bId.")
+                        }
+                        val ymStr = o.getString("yearMonth")
+                        if (runCatching { java.time.YearMonth.parse(ymStr) }.isFailure) {
+                            return BackupParseResult.Failure("Invalid budget yearMonth: '$ymStr'.")
+                        }
+                        val limitMinor = o.getLong("limitMinor")
+                        if (limitMinor <= 0L) {
+                            return BackupParseResult.Failure("Budget $bId limit must be positive.")
+                        }
                         val catId = if (o.isNull("categoryId") || !o.has("categoryId")) null else o.getLong("categoryId")
                         if (catId != null && catId !in finCatIds) {
                             return BackupParseResult.Failure("Budget references missing finance category $catId.")
                         }
                         budgetList.add(
                             BackupBudget(
-                                id = o.getLong("id"),
-                                yearMonth = o.getString("yearMonth"),
+                                id = bId,
+                                yearMonth = ymStr,
                                 categoryId = catId,
-                                limitMinor = o.getLong("limitMinor"),
+                                limitMinor = limitMinor,
                                 currencyCode = o.optString("currencyCode", "INR"),
-                                alertThresholdPercent = o.optInt("alertThresholdPercent", 80),
+                                alertThresholdPercent = o.optInt("alertThresholdPercent", 80).coerceIn(10, 100),
                                 rolloverEnabled = o.optBoolean("rolloverEnabled", false)
                             )
                         )
@@ -736,15 +749,23 @@ object BackupJsonCodec {
                     for (i in 0 until arr.length()) {
                         val o = arr.getJSONObject(i)
                         val id = o.getLong("id")
+                        val goalName = o.getString("name").trim()
+                        val targetMinor = o.getLong("targetMinor")
                         if (id <= 0L || !goalIds.add(id)) {
                             return BackupParseResult.Failure("Invalid or duplicate savings goal ID: $id.")
+                        }
+                        if (goalName.isEmpty()) {
+                            return BackupParseResult.Failure("Savings goal name cannot be blank.")
+                        }
+                        if (targetMinor <= 0L) {
+                            return BackupParseResult.Failure("Savings goal '$goalName' target must be positive.")
                         }
                         goalList.add(
                             BackupSavingsGoal(
                                 id = id,
-                                name = o.getString("name").trim(),
+                                name = goalName,
                                 description = o.optString("description", ""),
-                                targetMinor = o.getLong("targetMinor"),
+                                targetMinor = targetMinor,
                                 currencyCode = o.optString("currencyCode", "INR"),
                                 targetDateEpochDay = if (o.isNull("targetDateEpochDay") || !o.has("targetDateEpochDay")) null else o.getLong("targetDateEpochDay"),
                                 iconKey = o.optString("iconKey", "star"),
@@ -757,9 +778,18 @@ object BackupJsonCodec {
                     }
                 }
                 val contribList = mutableListOf<BackupSavingsContribution>()
+                val contribIds = mutableSetOf<Long>()
                 finObj.optJSONArray("savingsContributions")?.let { arr ->
                     for (i in 0 until arr.length()) {
                         val o = arr.getJSONObject(i)
+                        val cId = o.getLong("id")
+                        if (cId <= 0L || !contribIds.add(cId)) {
+                            return BackupParseResult.Failure("Invalid or duplicate savings contribution ID: $cId.")
+                        }
+                        val amountMinor = o.getLong("amountMinor")
+                        if (amountMinor <= 0L) {
+                            return BackupParseResult.Failure("Savings contribution $cId amount must be positive.")
+                        }
                         val goalId = o.getLong("goalId")
                         if (goalId !in goalIds) {
                             return BackupParseResult.Failure("Savings contribution references missing goal $goalId.")
@@ -768,10 +798,10 @@ object BackupJsonCodec {
                         val srcRule = if (o.isNull("sourceRuleId") || !o.has("sourceRuleId")) null else o.getLong("sourceRuleId")
                         contribList.add(
                             BackupSavingsContribution(
-                                id = o.getLong("id"),
+                                id = cId,
                                 goalId = goalId,
                                 type = o.getString("type"),
-                                amountMinor = o.getLong("amountMinor"),
+                                amountMinor = amountMinor,
                                 currencyCode = o.optString("currencyCode", "INR"),
                                 dateEpochDay = o.getLong("dateEpochDay"),
                                 note = o.optString("note", ""),
@@ -789,14 +819,18 @@ object BackupJsonCodec {
                         val o = arr.getJSONObject(i)
                         val hId = o.getLong("habitId")
                         val gId = o.getLong("goalId")
+                        val amountMinor = o.getLong("amountMinor")
                         if (hId !in habitIds || gId !in goalIds) continue
+                        if (amountMinor <= 0L) {
+                            return BackupParseResult.Failure("Habit savings rule amount must be positive.")
+                        }
                         ruleList.add(
                             BackupHabitSavingsRule(
                                 id = o.getLong("id"),
                                 habitId = hId,
                                 goalId = gId,
                                 triggerType = o.optString("triggerType", "DAILY_COMPLETION"),
-                                amountMinor = o.getLong("amountMinor"),
+                                amountMinor = amountMinor,
                                 currencyCode = o.optString("currencyCode", "INR"),
                                 requiresConfirmation = o.optBoolean("requiresConfirmation", true),
                                 isEnabled = o.optBoolean("isEnabled", true)
